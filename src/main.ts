@@ -6,6 +6,7 @@ import { SourcePanel } from './loader/SourcePanel';
 import { attachNotes } from './notes/attach';
 import { StartScreen } from './start/StartScreen';
 import { Splitters } from './layout/Splitters';
+import { MapPanel } from './map/MapPanel';
 
 const stage = createStage(document.querySelector<HTMLElement>('#app')!);
 const viewer = new Viewer360(stage.pane360, stage.video360);
@@ -31,11 +32,26 @@ const sources = new SourcePanel({
 // Saltan con sync.seek (traduciendo el desfase) y pintan sus marcadores en la barra de control.
 const notes = attachNotes({ slot: stage.notesSlot, media: stage.video360, other: stage.videoFlat, viewer });
 
-// El desfase viaja dentro del .json de notas: al abrirlo se recupera y al cambiarlo se guarda.
+// Mapa de la ruta .gpx (opcional), sobre el visor 360 y sincronizado con su tiempo.
+const map = new MapPanel({
+  container: stage.pane360,
+  video360: stage.video360,
+  sync,
+  viewer,
+  notes: notes.store,
+  onChange: () => notes.file.touch(),
+});
+
+// El desfase (y el de la ruta GPX) viaja dentro del .json de notas: al abrirlo se recupera y al cambiarlo se guarda.
 notes.file.setExtras({
-  get: () => ({ desfase: sources.getOffset() }),
+  get: () => ({
+    desfase: sources.getOffset(),
+    ...(map.loaded ? { gpx: { archivo: map.fileName, desfase: map.getGpxOffset() } } : {}),
+  }),
   apply: (data) => {
     if (typeof data.desfase === 'number' && Number.isFinite(data.desfase)) sources.setOffset(data.desfase);
+    const gpx = data.gpx as { desfase?: unknown } | undefined;
+    if (gpx && typeof gpx.desfase === 'number' && Number.isFinite(gpx.desfase)) map.setGpxOffset(gpx.desfase, false);
   },
 });
 let lastOffset = sources.getOffset();
@@ -52,6 +68,7 @@ const start = new StartScreen({
   loadVideo: (kind, file) => sources.loadFile(kind, file),
   rekeyNotes: () => notes.rekey(),
   notesFile: notes.file,
+  loadGpx: async (file) => (file ? map.loadFile(file) : map.clear()),
   dismissLabel: HAS_SAMPLES ? 'Ver ejemplo' : undefined,
 });
 document.body.appendChild(start.el);
@@ -66,6 +83,6 @@ const params = new URLSearchParams(location.search);
 if (!params.get('v360') && !params.get('video')) start.show();
 
 // Expuesto para depurar desde la consola del navegador.
-window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start, splitters });
+window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start, splitters, map });
 
-export { stage, viewer, sync, controlBar, sources, notes, start, splitters };
+export { stage, viewer, sync, controlBar, sources, notes, start, splitters, map };

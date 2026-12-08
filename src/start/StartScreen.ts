@@ -14,6 +14,8 @@ export interface StartScreenDeps {
     attach(p: { handle?: FileHandle; file: File }): Promise<void>;
     saveAs(): Promise<boolean>;
   };
+  /** Carga una ruta .gpx (opcional); null la quita. Sin esta función no se ofrece la fila del GPX. */
+  loadGpx?(file: File | null): Promise<void>;
   /** Texto del botón para cerrar sin elegir (p. ej. "Ver ejemplo"); sin él solo se cierra con ×. */
   dismissLabel?: string;
 }
@@ -25,11 +27,11 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: s
   return el;
 }
 
-function pickVideo(): Promise<File | null> {
+function pickVideo(accept = 'video/*,.mp4,.webm,.mov,.m4v,.mkv'): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'video/*,.mp4,.webm,.mov,.m4v,.mkv';
+    input.accept = accept;
     input.addEventListener('change', () => resolve(input.files?.[0] ?? null));
     input.addEventListener('cancel', () => resolve(null));
     input.click();
@@ -45,8 +47,9 @@ export class StartScreen {
   private v360: File | null = null;
   private flat: File | null = null;
   private notes: { handle?: FileHandle; file: File } | null = null;
+  private gpx: File | null = null;
   private startBtn: HTMLButtonElement;
-  private rows: Record<'v360' | 'flat' | 'notes', HTMLElement>;
+  private rows: Record<'v360' | 'flat' | 'notes' | 'gpx', HTMLElement>;
   private msg: HTMLElement;
 
   constructor(private deps: StartScreenDeps) {
@@ -83,7 +86,13 @@ export class StartScreen {
         if (p) this.notes = p;
         this.refresh();
       }),
+      gpx: this.row('4', 'Ruta GPS (.gpx) · opcional', 'Elegir .gpx…', async () => {
+        const f = await pickVideo('.gpx,application/gpx+xml');
+        if (f) this.gpx = f;
+        this.refresh();
+      }),
     };
+    if (!deps.loadGpx) this.rows.gpx.hidden = true;
 
     this.msg = h('p', 'start-msg');
     const actions = h('div', 'start-actions');
@@ -99,7 +108,7 @@ export class StartScreen {
     actions.appendChild(this.startBtn);
 
     const tip = h('p', 'start-tip', 'Consejo: guarda este archivo .html, los videos y el .json de notas en la misma carpeta.');
-    card.append(close, title, intro, this.rows.v360, this.rows.flat, this.rows.notes, this.msg, actions, tip);
+    card.append(close, title, intro, this.rows.v360, this.rows.flat, this.rows.notes, this.rows.gpx, this.msg, actions, tip);
     this.el.appendChild(card);
     this.el.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.hide();
@@ -149,6 +158,7 @@ export class StartScreen {
           : 'Ninguno: podrás guardar las notas con «Guardar archivo»',
       !!this.notes,
     );
+    setFile(this.rows.gpx, this.gpx ? this.gpx.name : 'Ninguna: sin mapa', !!this.gpx);
     this.startBtn.disabled = !(this.v360 && this.flat);
     this.msg.textContent = '';
   }
@@ -158,6 +168,15 @@ export class StartScreen {
     this.deps.loadVideo('360', this.v360);
     this.deps.loadVideo('flat', this.flat);
     this.deps.rekeyNotes();
+    try {
+      // El GPX va antes que las notas: el .json guarda el desfase de la ruta.
+      if (this.deps.loadGpx) await this.deps.loadGpx(this.gpx);
+    } catch (err) {
+      this.gpx = null;
+      this.refresh();
+      this.msg.textContent = `No se pudo leer el GPX: ${(err as Error).message}`;
+      return;
+    }
     try {
       if (this.notes) await this.deps.notesFile.attach(this.notes);
       // Sin .json: crear uno nuevo ahora (el clic en «Empezar» permite abrir el diálogo de guardado).
