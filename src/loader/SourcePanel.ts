@@ -43,10 +43,10 @@ interface Slot {
   root: HTMLElement;
 }
 
-declare global {
-  interface Window {
-    visor?: { sync?: OffsetTarget } & Record<string, unknown>;
-  }
+/** Controlador de sincronía publicado en window.visor.sync por src/sync, si existe. */
+function globalSync(): OffsetTarget | undefined {
+  const visor = (window as unknown as { visor?: { sync?: OffsetTarget } }).visor;
+  return visor?.sync;
 }
 
 const LABELS: Record<SlotKind, string> = {
@@ -154,7 +154,7 @@ export class SourcePanel {
 
     // Leer los parámetros antes de que renderOffset reescriba la barra de direcciones.
     const params = opts.readUrlParams !== false ? readShareParams(window.location.search) : {};
-    const initial = opts.sync?.getOffset?.() ?? window.visor?.sync?.getOffset?.() ?? 0;
+    const initial = opts.sync?.getOffset?.() ?? globalSync()?.getOffset?.() ?? 0;
     this.renderOffset(clampOffset(initial));
 
     if (params.url360) this.loadUrl('360', params.url360);
@@ -175,7 +175,7 @@ export class SourcePanel {
   setOffset(seconds: number): void {
     const value = clampOffset(seconds);
     this.renderOffset(value);
-    const target = this.opts.sync ?? window.visor?.sync;
+    const target = this.opts.sync ?? globalSync();
     target?.setOffset(value);
     window.dispatchEvent(new CustomEvent('visor:offset', { detail: { seconds: value } }));
   }

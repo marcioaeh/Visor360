@@ -29,6 +29,7 @@ const sources = new SourcePanel({
 });
 
 // Expuesto para depurar desde la consola del navegador.
-window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sources });
+const w = window as unknown as { visor?: Record<string, unknown> };
+w.visor = Object.assign(w.visor ?? {}, { stage, viewer, sources });
 
 export { stage, viewer, sources };
