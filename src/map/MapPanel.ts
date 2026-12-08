@@ -52,6 +52,8 @@ interface Prefs {
   pitch: number;
   /** Etiquetas de calles, lugares de interés, barrios… */
   labels: boolean;
+  /** Mostrar el kilometraje (marcas de PK en el mapa y PK actual). */
+  pk: boolean;
   /** Separación de las marcas de kilometraje, en metros. */
   interval: number;
 }
@@ -66,7 +68,7 @@ export interface AxisState {
   linea?: number;
 }
 const INTERVALS = [10, 20, 50, 100, 200, 500, 1000];
-const DEFAULT_PREFS: Prefs = { mode: 'drone', terrain: false, zoom: 17, pitch: 62, labels: true, interval: 100 };
+const DEFAULT_PREFS: Prefs = { mode: 'drone', terrain: false, zoom: 17, pitch: 62, labels: true, pk: true, interval: 100 };
 
 const MODE_LABEL: Record<CameraMode, string> = { drone: 'Dron', top: 'Cenital', free: 'Libre' };
 const MODE_TITLE: Record<CameraMode, string> = {
@@ -146,6 +148,7 @@ export class MapPanel {
   private showKml = true;
   private axisSelect: HTMLSelectElement;
   private kmlBtn: HTMLButtonElement;
+  private pkBtn: HTMLButtonElement;
   /** Kilometraje actual, encima del mapa. */
   private pkEl: HTMLElement;
   /** Kilometraje actual para mostrar en otro sitio (lo coloca main.ts sobre el 360). */
@@ -230,7 +233,11 @@ export class MapPanel {
       if (this.mapReady) this.drawKml();
     });
     this.kmlBtn.classList.add('is-on');
-    this.axisBar.append(this.axisNameEl, axLabel, startLabel, intLabel, rev, this.kmlBtn, removeAxis);
+    this.pkBtn = this.button('PK', 'Encender o apagar el kilometraje: marcas de PK en el mapa y PK actual (mapa y 360)', () =>
+      this.setPkVisible(!this.prefs.pk),
+    );
+    this.pkBtn.classList.toggle('is-on', this.prefs.pk);
+    this.axisBar.append(this.axisNameEl, this.pkBtn, axLabel, startLabel, intLabel, rev, this.kmlBtn, removeAxis);
 
     this.pkEl = h('div', 'map-pk');
     this.pkEl.hidden = true;
@@ -502,6 +509,7 @@ export class MapPanel {
     while (this.axis.length / interval > 400 && interval < 100000) interval *= 2;
     for (const t of this.axis.ticks(interval)) {
       const el = h('div', 'map-tick');
+      el.hidden = !this.prefs.pk;
       el.textContent = formatStation(t.station);
       const big = Math.abs(t.station % 1000) < 1e-6;
       if (big) el.classList.add('is-km');
@@ -591,6 +599,20 @@ export class MapPanel {
     this.savePrefs();
     this.refreshButtons();
     this.lastKey = '';
+  }
+
+  /** Enciende o apaga el kilometraje en pantalla (las notas y el Word conservan su PK). */
+  setPkVisible(on: boolean): void {
+    this.prefs.pk = on;
+    this.savePrefs();
+    this.pkBtn.classList.toggle('is-on', on);
+    for (const m of this.axisTicks) m.getElement().hidden = !on;
+    this.lastKey = '';
+    this.updateStation(this.time360());
+  }
+
+  get pkVisible(): boolean {
+    return this.prefs.pk;
   }
 
   /** Muestra u oculta las etiquetas (calles, lugares de interés, poblados…). */
@@ -882,7 +904,7 @@ export class MapPanel {
 
   private updateStation(t: number): void {
     const r = this.stationAt(t);
-    const show = !!this.axis;
+    const show = !!this.axis && this.prefs.pk && !!this.track;
     this.pkEl.hidden = !show;
     this.stationBadge.hidden = !show;
     if (!show) return;
