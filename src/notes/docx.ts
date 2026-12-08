@@ -1,5 +1,6 @@
 import type { Note } from './types';
 import { formatTime } from './format';
+import { noteColor } from './colors';
 
 /**
  * Exporta las notas a un documento de Word (.docx) sin dependencias: el .docx es un zip
@@ -10,6 +11,9 @@ export interface DocxInfo {
   title?: string;
   /** Líneas de cabecera bajo el título (videos, desfase, fecha…). */
   details?: string[];
+  /** Columna extra por nota (p. ej. kilometraje); se omite si ninguna nota la tiene. */
+  noteDetail?: (note: Note) => string | undefined;
+  noteDetailLabel?: string;
 }
 
 export function notesToDocx(notes: readonly Note[], info: DocxInfo = {}): Blob {
@@ -68,7 +72,6 @@ function cell(content: string, width: number, header = false): string {
   return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${shade}</w:tcPr>${para(content, 0)}</w:tc>`;
 }
 
-const COLS = [1300, 6200, 1600]; // anchos en veintavos de punto (≈ 2.3 cm, 10.9 cm, 2.8 cm)
 
 function documentXml(notes: readonly Note[], info: DocxInfo): string {
   const body: string[] = [];
@@ -80,17 +83,46 @@ function documentXml(notes: readonly Note[], info: DocxInfo): string {
     const border = '<w:top w:val="single" w:sz="4" w:color="BFC4CC"/><w:left w:val="single" w:sz="4" w:color="BFC4CC"/>' +
       '<w:bottom w:val="single" w:sz="4" w:color="BFC4CC"/><w:right w:val="single" w:sz="4" w:color="BFC4CC"/>' +
       '<w:insideH w:val="single" w:sz="4" w:color="BFC4CC"/><w:insideV w:val="single" w:sz="4" w:color="BFC4CC"/>';
+    // Columnas: Tiempo · [PK] · Nota · [Coordenadas] · Vista 360. Las opcionales solo si alguna nota las tiene.
+    const extra = notes.map((n) => info.noteDetail?.(n) ?? '');
+    const withExtra = extra.some(Boolean);
+    const withCoords = notes.some((n) => n.coords);
+    // Tiempo con un punto del color de la marca (oscurecido si es muy claro, para leerse en papel).
+    const dotColor = (n: Note) => {
+      const c = noteColor(n).slice(1).toUpperCase();
+      return c === 'E6EDF3' ? '555555' : c;
+    };
+    type Col = { title: string; width: number; cell: (n: Note, i: number) => string };
+    const small = (t: string) => run(t, { color: '555555', size: 18 });
+    const cols: Col[] = [
+      { title: 'Tiempo', width: 1150, cell: (n) => run('● ', { color: dotColor(n) }) + run(formatTime(n.time), { bold: true }) },
+      ...(withExtra ? [{ title: info.noteDetailLabel ?? 'Dato', width: 1150, cell: (_n: Note, i: number) => run(extra[i]) }] : []),
+      { title: 'Nota', width: 0, cell: (n) => run(n.text) },
+      ...(withCoords
+        ? [
+            {
+              title: 'Coordenadas (WGS84)',
+              width: 2500,
+              cell: (n: Note) =>
+                n.coords
+                  ? small(`${n.coords.lat.toFixed(6)}, ${n.coords.lon.toFixed(6)}`) +
+                    (n.utm ? '<w:r><w:br/></w:r>' + small(`UTM ${n.utm.zona}`) + '<w:r><w:br/></w:r>' + small(`E ${n.utm.este.toFixed(1)}  N ${n.utm.norte.toFixed(1)}`) : '')
+                  : '',
+            },
+          ]
+        : []),
+      { title: 'Vista 360', width: 1100, cell: (n) => small(n.view ? `${Math.round(n.view.yaw)}°, ${Math.round(n.view.pitch)}°` : '') },
+    ];
+    const TOTAL = 9600; // ancho útil de A4 con márgenes de 2 cm
+    cols.find((c) => c.title === 'Nota')!.width = TOTAL - cols.reduce((a, c) => a + c.width, 0);
     const rows = [
-      `<w:tr><w:trPr><w:tblHeader/></w:trPr>${cell(run('Tiempo', { bold: true }), COLS[0], true)}${cell(run('Nota', { bold: true }), COLS[1], true)}${cell(run('Vista 360', { bold: true }), COLS[2], true)}</w:tr>`,
-      ...notes.map((n) => {
-        const view = n.view ? `${Math.round(n.view.yaw)}°, ${Math.round(n.view.pitch)}°` : '';
-        return `<w:tr>${cell(run(formatTime(n.time), { bold: true }), COLS[0])}${cell(run(n.text), COLS[1])}${cell(run(view, { color: '555555' }), COLS[2])}</w:tr>`;
-      }),
+      `<w:tr><w:trPr><w:tblHeader/></w:trPr>${cols.map((c) => cell(run(c.title, { bold: true }), c.width, true)).join('')}</w:tr>`,
+      ...notes.map((n, i) => `<w:tr>${cols.map((c) => cell(c.cell(n, i), c.width)).join('')}</w:tr>`),
     ];
     body.push(
-      `<w:tbl><w:tblPr><w:tblW w:w="${COLS.reduce((a, b) => a + b)}" w:type="dxa"/><w:tblBorders>${border}</w:tblBorders>` +
+      `<w:tbl><w:tblPr><w:tblW w:w="${TOTAL}" w:type="dxa"/><w:tblBorders>${border}</w:tblBorders>` +
         `<w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
-        `<w:tblGrid>${COLS.map((w) => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows.join('')}</w:tbl>`,
+        `<w:tblGrid>${cols.map((c) => `<w:gridCol w:w="${c.width}"/>`).join('')}</w:tblGrid>${rows.join('')}</w:tbl>`,
     );
     body.push('<w:p/>');
   }

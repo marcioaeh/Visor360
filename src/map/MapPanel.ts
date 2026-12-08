@@ -3,6 +3,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './map.css';
 import { parseGpx, pointTimes, positionAt, headingAt, timeNearest, type GpxTrack } from './gpx';
 import { buildStyle } from './style';
+import { readAxisFile, type KmlAxis } from './kml';
+import { Alignment, formatStation, parseStation } from './chainage';
+import { noteColor } from '../notes/colors';
 import { formatTime } from '../notes/format';
 
 type GeoJSONFeatureLine = { type: 'Feature'; properties: Record<string, never>; geometry: { type: 'LineString'; coordinates: [number, number][] } };
@@ -19,6 +22,7 @@ interface NoteLike {
   id: string;
   time: number;
   text: string;
+  color?: string;
   view?: { yaw: number; pitch: number };
 }
 
@@ -31,8 +35,12 @@ export interface MapPanelOptions {
   sync: SyncLike;
   viewer?: { getView(): { yaw: number; pitch: number }; setView(v: { yaw?: number; pitch?: number }): void };
   notes?: { all(): readonly NoteLike[]; subscribe(fn: (n: readonly NoteLike[]) => void): () => void };
-  /** Se llama cuando cambia algo que debe guardarse en el .json (desfase del GPX). */
+  /** Se llama cuando cambia algo que debe guardarse en el .json (desfase del GPX, eje). */
   onChange?: () => void;
+  /** Cambió el eje de kilometraje (cargado, quitado, inicio o sentido): repintar PK de las notas. */
+  onAxisChange?: () => void;
+  /** Cambió la alineación de la ruta GPX con el video (desfase o archivo): recalcular coordenadas de notas. */
+  onTrackChange?: () => void;
 }
 
 export type CameraMode = 'drone' | 'top' | 'free';
@@ -42,8 +50,19 @@ interface Prefs {
   terrain: boolean;
   zoom: number;
   pitch: number;
+  /** Separación de las marcas de kilometraje, en metros. */
+  interval: number;
 }
-const DEFAULT_PREFS: Prefs = { mode: 'drone', terrain: false, zoom: 17, pitch: 62 };
+
+/** Estado del eje que se guarda en el .json de notas. */
+export interface AxisState {
+  archivo: string;
+  inicio: number;
+  invertido: boolean;
+  intervalo: number;
+}
+const INTERVALS = [10, 20, 50, 100, 200, 500, 1000];
+const DEFAULT_PREFS: Prefs = { mode: 'drone', terrain: false, zoom: 17, pitch: 62, interval: 100 };
 
 const MODE_LABEL: Record<CameraMode, string> = { drone: 'Dron', top: 'Cenital', free: 'Libre' };
 const MODE_TITLE: Record<CameraMode, string> = {
@@ -110,6 +129,17 @@ export class MapPanel {
   private unsubSync: (() => void) | null = null;
   private unsubNotes: (() => void) | null = null;
   private tileErrors = 0;
+  private axis: Alignment | null = null;
+  private axisName = '';
+  private axisBar: HTMLElement;
+  private axisNameEl: HTMLElement;
+  private startInput: HTMLInputElement;
+  private intervalSelect: HTMLSelectElement;
+  private axisTicks: maplibregl.Marker[] = [];
+  /** Kilometraje actual, encima del mapa. */
+  private pkEl: HTMLElement;
+  /** Kilometraje actual para mostrar en otro sitio (lo coloca main.ts sobre el 360). */
+  readonly stationBadge: HTMLElement;
 
   constructor(private opts: MapPanelOptions) {
     this.el = h('div', 'map-panel');
@@ -142,12 +172,50 @@ export class MapPanel {
     });
     this.terrainBtn = this.button('Relieve', 'Relieve 3D del terreno (experimental; activar/desactivar)', () => this.setTerrain(!this.prefs.terrain));
     const close = this.button('×', 'Ocultar el mapa', () => this.setVisible(false));
-    bar.append(this.titleEl, offLabel, pick, this.modeBtn, this.terrainBtn, close);
+    const axisBtn = this.button('Eje KML…', 'Cargar el eje (.kml o .kmz) para ver el kilometraje (PK)', () => void this.pickAxis());
+    bar.append(this.titleEl, offLabel, pick, this.modeBtn, this.terrainBtn, axisBtn, close);
+
+    // Segunda fila: datos del eje de kilometraje (solo con eje cargado).
+    this.axisBar = h('div', 'map-bar map-axis-bar');
+    this.axisBar.hidden = true;
+    this.axisNameEl = h('span', 'map-title');
+    const startLabel = h('label', 'map-offset');
+    startLabel.title = 'PK del inicio del eje (p. ej. 0+000 o 12+350)';
+    this.startInput = h('input');
+    this.startInput.value = '0+000';
+    this.startInput.size = 8;
+    this.startInput.addEventListener('change', () => {
+      const v = parseStation(this.startInput.value);
+      if (v === null) this.startInput.value = formatStation(this.axis?.start ?? 0);
+      else this.setAxisOptions({ inicio: v });
+    });
+    startLabel.append('Inicio ', this.startInput);
+    const intLabel = h('label', 'map-offset');
+    intLabel.title = 'Separación de las marcas de kilometraje en el mapa';
+    this.intervalSelect = h('select');
+    for (const m of INTERVALS) {
+      const o = h('option', undefined, m >= 1000 ? `${m / 1000} km` : `${m} m`);
+      o.value = String(m);
+      this.intervalSelect.appendChild(o);
+    }
+    this.intervalSelect.value = String(this.prefs.interval);
+    this.intervalSelect.addEventListener('change', () => this.setAxisOptions({ intervalo: Number(this.intervalSelect.value) }));
+    intLabel.append('Marcas cada ', this.intervalSelect);
+    const rev = this.button('⇄ Sentido', 'Invertir el sentido del kilometraje (contar desde el otro extremo del eje)', () =>
+      this.setAxisOptions({ invertido: !this.axis?.reversed }),
+    );
+    const removeAxis = this.button('Quitar eje', 'Quitar el eje de kilometraje', () => this.clearAxis());
+    this.axisBar.append(this.axisNameEl, startLabel, intLabel, rev, removeAxis);
+
+    this.pkEl = h('div', 'map-pk');
+    this.pkEl.hidden = true;
+    this.stationBadge = h('span', 'pk-badge');
+    this.stationBadge.hidden = true;
 
     this.mapEl = h('div', 'map-canvas');
     this.noticeEl = h('div', 'map-notice');
     this.noticeEl.hidden = true;
-    this.el.append(bar, this.mapEl, this.noticeEl);
+    this.el.append(bar, this.axisBar, this.mapEl, this.pkEl, this.noticeEl);
 
     this.reopenBtn = h('button', 'map-reopen', 'Mapa');
     this.reopenBtn.type = 'button';
@@ -163,6 +231,168 @@ export class MapPanel {
 
   get loaded(): boolean {
     return !!this.track;
+  }
+
+  get hasAxis(): boolean {
+    return !!this.axis;
+  }
+
+  // ───────────── Eje de kilometraje (.kml / .kmz) ─────────────
+
+  /** Abre el selector de archivos para el eje. */
+  async pickAxis(): Promise<void> {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz';
+    const file = await new Promise<File | null>((res) => {
+      input.addEventListener('change', () => res(input.files?.[0] ?? null));
+      input.addEventListener('cancel', () => res(null));
+      input.click();
+    });
+    if (!file) return;
+    try {
+      await this.loadAxisFile(file);
+    } catch (err) {
+      this.notice((err as Error).message);
+      setTimeout(() => this.notice(''), 6000);
+    }
+  }
+
+  async loadAxisFile(file: File): Promise<void> {
+    this.setAxis(await readAxisFile(file), file.name);
+  }
+
+  /** Carga un eje ya leído. Conserva inicio/sentido si es el mismo archivo. */
+  setAxis(axis: KmlAxis, fileName: string): void {
+    const same = this.axisName === fileName && this.axis;
+    const start = same ? this.axis!.start : (this.pendingAxis?.archivo === fileName ? this.pendingAxis.inicio : 0);
+    const rev = same ? this.axis!.reversed : this.pendingAxis?.archivo === fileName ? this.pendingAxis.invertido : false;
+    this.axis = new Alignment(axis.points, start, rev);
+    this.axisName = fileName;
+    this.axisNameEl.textContent = `Eje: ${axis.name !== fileName ? `${axis.name} (${fileName})` : fileName}`;
+    this.axisNameEl.title = `${(this.axis.length / 1000).toFixed(3)} km · ${axis.points.length} puntos`;
+    this.startInput.value = formatStation(start);
+    this.axisBar.hidden = false;
+    if (!this.track && !this.map) {
+      // Sin GPX también se puede ver el eje.
+      this.setVisible(true);
+    }
+    this.setVisible(true);
+    this.ensureMap();
+    if (this.mapReady) this.drawAxis();
+    this.lastKey = '';
+    this.opts.onAxisChange?.();
+    this.opts.onChange?.();
+  }
+
+  clearAxis(): void {
+    this.axis = null;
+    this.axisName = '';
+    this.axisBar.hidden = true;
+    this.pkEl.hidden = true;
+    this.stationBadge.hidden = true;
+    for (const m of this.axisTicks) m.remove();
+    this.axisTicks = [];
+    if (this.mapReady) this.source('axis')?.setData(this.lineData([]));
+    if (!this.track) this.setVisible(false);
+    this.opts.onAxisChange?.();
+    this.opts.onChange?.();
+  }
+
+  getAxisState(): AxisState | null {
+    if (!this.axis) return null;
+    return { archivo: this.axisName, inicio: this.axis.start, invertido: this.axis.reversed, intervalo: this.prefs.interval };
+  }
+
+  /** Estado guardado en el .json: se aplica ya si el eje está cargado, o al cargarlo. */
+  private pendingAxis: AxisState | null = null;
+  applyAxisState(st: Partial<AxisState>): void {
+    const clean: AxisState = {
+      archivo: typeof st.archivo === 'string' ? st.archivo : '',
+      inicio: typeof st.inicio === 'number' && Number.isFinite(st.inicio) ? st.inicio : 0,
+      invertido: st.invertido === true,
+      intervalo: INTERVALS.includes(Number(st.intervalo)) ? Number(st.intervalo) : this.prefs.interval,
+    };
+    this.pendingAxis = clean;
+    if (this.axis && (!clean.archivo || clean.archivo === this.axisName)) this.setAxisOptions(clean, false);
+    else if (INTERVALS.includes(clean.intervalo)) {
+      this.prefs.interval = clean.intervalo;
+      this.intervalSelect.value = String(clean.intervalo);
+    }
+  }
+
+  setAxisOptions(o: Partial<Pick<AxisState, 'inicio' | 'invertido' | 'intervalo'>>, notify = true): void {
+    if (o.intervalo && INTERVALS.includes(o.intervalo)) {
+      this.prefs.interval = o.intervalo;
+      this.intervalSelect.value = String(o.intervalo);
+      this.savePrefs();
+    }
+    if (this.axis) {
+      if (o.inicio !== undefined) this.axis.start = o.inicio;
+      if (o.invertido !== undefined) this.axis.reversed = o.invertido;
+      this.startInput.value = formatStation(this.axis.start);
+      if (this.mapReady) this.drawAxis();
+      this.lastKey = '';
+      this.update();
+      this.opts.onAxisChange?.();
+    }
+    if (notify) this.opts.onChange?.();
+  }
+
+  /** PK de la posición GPS en un instante del 360 ("PK 1+234"); undefined sin GPX o sin eje. */
+  stationLabel(t360: number): string | undefined {
+    const r = this.stationAt(t360);
+    return r ? `PK ${formatStation(r.station)}` : undefined;
+  }
+
+  /** Posición GPS (del .gpx) en un instante del 360; undefined fuera de la ruta o sin GPX. */
+  coordsAt(t360: number): { lat: number; lon: number } | undefined {
+    if (!this.track || !this.times.length) return undefined;
+    const pos = positionAt(this.track.points, this.times, t360);
+    return pos.outside ? undefined : { lat: pos.lat, lon: pos.lon };
+  }
+
+  stationAt(t360: number): { station: number; offset: number } | null {
+    if (!this.axis || !this.track || !this.times.length) return null;
+    const pos = positionAt(this.track.points, this.times, t360);
+    if (pos.outside) return null;
+    const r = this.axis.project(pos);
+    return r.outside ? null : r;
+  }
+
+  private drawAxis(): void {
+    const map = this.map!;
+    for (const m of this.axisTicks) m.remove();
+    this.axisTicks = [];
+    if (!this.axis) return;
+    const coords = this.axis.points.map((p) => [p.lon, p.lat] as [number, number]);
+    if (!map.getSource('axis')) {
+      map.addSource('axis', { type: 'geojson', data: this.lineData(coords) });
+      const before = map.getLayer('route-casing') ? 'route-casing' : undefined;
+      map.addLayer(
+        { id: 'axis-casing', type: 'line', source: 'axis', paint: { 'line-color': '#0d1117', 'line-width': 5, 'line-opacity': 0.5 } },
+        before,
+      );
+      map.addLayer(
+        { id: 'axis', type: 'line', source: 'axis', paint: { 'line-color': '#ffffff', 'line-width': 2.5, 'line-dasharray': [3, 2] } },
+        before,
+      );
+    } else this.source('axis')!.setData(this.lineData(coords));
+    // Marcas de PK: si son demasiadas, se espacian más.
+    let interval = this.prefs.interval;
+    while (this.axis.length / interval > 400 && interval < 100000) interval *= 2;
+    for (const t of this.axis.ticks(interval)) {
+      const el = h('div', 'map-tick');
+      el.textContent = formatStation(t.station);
+      const big = Math.abs(t.station % 1000) < 1e-6;
+      if (big) el.classList.add('is-km');
+      this.axisTicks.push(new maplibregl.Marker({ element: el, anchor: 'left' }).setLngLat([t.at.lon, t.at.lat]).addTo(map));
+    }
+    if (!this.track) {
+      const b = new maplibregl.LngLatBounds(coords[0], coords[0]);
+      for (const c of coords) b.extend(c);
+      map.fitBounds(b, { padding: 30, duration: 0 });
+    }
   }
 
   get fileName(): string {
@@ -183,7 +413,10 @@ export class MapPanel {
     this.gpxOffset = s;
     this.offsetInput.value = String(s);
     this.recomputeTimes();
-    if (notify) this.opts.onChange?.();
+    if (notify) {
+      this.opts.onTrackChange?.();
+      this.opts.onChange?.();
+    }
   }
 
   async loadFile(file: File): Promise<void> {
@@ -217,13 +450,15 @@ export class MapPanel {
     this.marker?.remove();
     this.marker = null;
     this.clearNoteMarkers();
-    this.setVisible(false);
-    this.reopenBtn.hidden = true;
+    this.pkEl.hidden = true;
+    this.stationBadge.hidden = true;
+    this.setVisible(!!this.axis);
   }
 
   setVisible(v: boolean): void {
-    this.el.hidden = !v || !this.track;
-    this.reopenBtn.hidden = v || !this.track;
+    const any = !!this.track || !!this.axis;
+    this.el.hidden = !v || !any;
+    this.reopenBtn.hidden = v || !any;
     this.opts.onVisibilityChange?.(!this.el.hidden);
     if (!this.el.hidden) {
       this.map?.resize();
@@ -284,7 +519,7 @@ export class MapPanel {
 
   private ensureMap(): void {
     if (this.map) return;
-    const p0 = this.track!.points[0];
+    const p0 = this.track?.points[0] ?? this.axis!.points[0];
     const map = new maplibregl.Map({
       container: this.mapEl,
       style: buildStyle(),
@@ -341,6 +576,7 @@ export class MapPanel {
     // Créditos plegados en la (i): el panel es pequeño.
     this.mapEl.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
     if (this.prefs.terrain) this.map.setTerrain({ source: 'dem', exaggeration: 1.2 });
+    if (this.axis) this.drawAxis();
     this.drawTrack();
   }
 
@@ -404,6 +640,7 @@ export class MapPanel {
       if (p.outside) continue;
       const el = h('button', 'map-note');
       el.type = 'button';
+      el.style.background = noteColor(n);
       const label = `${formatTime(n.time)} · ${n.text || '(sin texto)'}`;
       el.title = label.length > 120 ? label.slice(0, 119) + '…' : label;
       el.setAttribute('aria-label', `Nota: ${el.title}`);
@@ -473,6 +710,7 @@ export class MapPanel {
     const lngLat: [number, number] = [pos.lon, pos.lat];
     const viewDir = this.heading + yaw;
     this.marker.setLngLat(lngLat).setRotation(viewDir);
+    this.updateStation(t);
     const mEl = this.marker.getElement();
     mEl.classList.toggle('is-outside', pos.outside);
     mEl.title = `Vista 360 hacia ${Math.round(((viewDir % 360) + 360) % 360)}° (0° = norte)`;
@@ -509,6 +747,26 @@ export class MapPanel {
     // Mientras dura el vuelo inicial o el usuario hace zoom con la rueda, no pisar la cámara.
     if (this.cameraOwned || map.isZooming()) return;
     map.jumpTo(cam);
+  }
+
+  private updateStation(t: number): void {
+    const r = this.stationAt(t);
+    const show = !!this.axis;
+    this.pkEl.hidden = !show;
+    this.stationBadge.hidden = !show;
+    if (!show) return;
+    if (!r) {
+      this.pkEl.textContent = 'PK —';
+      this.pkEl.title = 'La posición está fuera del eje';
+      this.stationBadge.textContent = 'PK —';
+      return;
+    }
+    const side = Math.abs(r.offset) < 0.5 ? 'sobre el eje' : `${Math.abs(r.offset).toFixed(1)} m ${r.offset > 0 ? 'dcha.' : 'izda.'}`;
+    this.pkEl.textContent = `PK ${formatStation(r.station, 1)}`;
+    this.pkEl.title = `Desplazamiento lateral: ${side}`;
+    const sub = h('small', undefined, side);
+    this.pkEl.append(sub);
+    this.stationBadge.textContent = `PK ${formatStation(r.station)}`;
   }
 
   destroy(): void {

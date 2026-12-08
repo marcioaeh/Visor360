@@ -1,3 +1,17 @@
+import { isColor } from './colors';
+import { toUtm, type NoteCoords } from './geo';
+
+function validCoords(c: unknown): c is NoteCoords {
+  const o = c as NoteCoords | null;
+  return !!o && Number.isFinite(o.lat) && Number.isFinite(o.lon) && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180;
+}
+
+/** Guarda la posición en grados decimales y en UTM. */
+function setCoords(n: Note, c?: NoteCoords): void {
+  if (!validCoords(c)) return;
+  n.coords = { lat: Math.round(c.lat * 1e7) / 1e7, lon: Math.round(c.lon * 1e7) / 1e7 };
+  n.utm = toUtm(c.lat, c.lon);
+}
 import type { Note, ViewDirection } from './types';
 
 const PREFIX = 'visor360.notes:';
@@ -44,21 +58,25 @@ export class NotesStore {
     return this.notes;
   }
 
-  add(time: number, text: string, view?: ViewDirection): Note {
+  add(time: number, text: string, view?: ViewDirection, color?: string, coords?: NoteCoords): Note {
     const now = new Date().toISOString();
     const note: Note = { id: newId(), time: Math.max(0, time), text: text.trim(), createdAt: now, updatedAt: now };
     if (view) note.view = { yaw: view.yaw, pitch: view.pitch };
+    if (isColor(color)) note.color = color;
+    setCoords(note, coords);
     this.notes.push(note);
     this.commit();
     return note;
   }
 
-  update(id: string, patch: Partial<Pick<Note, 'text' | 'time' | 'view'>>): void {
+  update(id: string, patch: Partial<Pick<Note, 'text' | 'time' | 'view' | 'color' | 'coords'>>): void {
     const n = this.notes.find((x) => x.id === id);
     if (!n) return;
     if (patch.text !== undefined) n.text = patch.text.trim();
     if (patch.time !== undefined) n.time = Math.max(0, patch.time);
     if (patch.view !== undefined) n.view = patch.view;
+    if (isColor(patch.color)) n.color = patch.color;
+    if (patch.coords) setCoords(n, patch.coords);
     n.updatedAt = new Date().toISOString();
     this.commit();
   }
@@ -102,6 +120,8 @@ export class NotesStore {
         time: Math.max(0, r.time),
         text: r.text,
         view: r.view && typeof r.view.yaw === 'number' && typeof r.view.pitch === 'number' ? { yaw: r.view.yaw, pitch: r.view.pitch } : undefined,
+        ...(isColor(r.color) ? { color: r.color } : {}),
+        ...(validCoords(r.coords) ? { coords: { lat: r.coords.lat, lon: r.coords.lon }, utm: toUtm(r.coords.lat, r.coords.lon) } : {}),
         createdAt: typeof r.createdAt === 'string' ? r.createdAt : now,
         updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : now,
       });

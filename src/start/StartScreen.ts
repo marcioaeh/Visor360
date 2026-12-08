@@ -18,6 +18,8 @@ export interface StartScreenDeps {
   };
   /** Carga una ruta .gpx (opcional); null la quita. Sin esta función no se ofrece la fila del GPX. */
   loadGpx?(file: File | null): Promise<void>;
+  /** Carga el eje de kilometraje (.kml/.kmz, opcional); null lo quita. */
+  loadAxis?(file: File | null): Promise<void>;
   /** Texto del botón para cerrar sin elegir (p. ej. "Ver ejemplo"); sin él solo se cierra con ×. */
   dismissLabel?: string;
 }
@@ -50,8 +52,9 @@ export class StartScreen {
   private flat: File | null = null;
   private notes: { handle?: FileHandle; file: File } | null = null;
   private gpx: File | null = null;
+  private axis: File | null = null;
   private startBtn: HTMLButtonElement;
-  private rows: Record<'v360' | 'flat' | 'notes' | 'gpx', HTMLElement>;
+  private rows: Record<'v360' | 'flat' | 'notes' | 'gpx' | 'axis', HTMLElement>;
   private msg: HTMLElement;
 
   constructor(private deps: StartScreenDeps) {
@@ -70,7 +73,7 @@ export class StartScreen {
 
     const title = h('h2', 'start-title', 'Abrir recorrido');
     title.id = 'start-title';
-    const intro = h('p', 'start-intro', 'Elige el video 360 y, si quieres, el video convencional, las notas (.json) y la ruta GPS (.gpx).');
+    const intro = h('p', 'start-intro', 'Elige el video 360 y, si quieres, el video convencional, las notas (.json), la ruta GPS (.gpx) y el eje (.kml/.kmz).');
 
     this.rows = {
       v360: this.row('1', 'Video 360°', 'Elegir video 360…', async () => {
@@ -93,8 +96,14 @@ export class StartScreen {
         if (f) this.gpx = f;
         this.refresh();
       }),
+      axis: this.row('5', 'Eje para kilometraje (.kml / .kmz) · opcional', 'Elegir eje…', async () => {
+        const f = await pickVideo('.kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz');
+        if (f) this.axis = f;
+        this.refresh();
+      }),
     };
     if (!deps.loadGpx) this.rows.gpx.hidden = true;
+    if (!deps.loadAxis) this.rows.axis.hidden = true;
 
     this.msg = h('p', 'start-msg');
     const actions = h('div', 'start-actions');
@@ -110,7 +119,7 @@ export class StartScreen {
     actions.appendChild(this.startBtn);
 
     const tip = h('p', 'start-tip', 'Consejo: guarda este archivo .html, los videos, el .gpx y el .json de notas en la misma carpeta.');
-    card.append(close, title, intro, this.rows.v360, this.rows.flat, this.rows.notes, this.rows.gpx, this.msg, actions, tip);
+    card.append(close, title, intro, this.rows.v360, this.rows.flat, this.rows.notes, this.rows.gpx, this.rows.axis, this.msg, actions, tip);
     this.el.appendChild(card);
     this.el.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.hide();
@@ -161,6 +170,7 @@ export class StartScreen {
       !!this.notes,
     );
     setFile(this.rows.gpx, this.gpx ? this.gpx.name : 'Ninguna: sin mapa', !!this.gpx);
+    setFile(this.rows.axis, this.axis ? this.axis.name : 'Ninguno: sin kilometraje', !!this.axis);
     this.startBtn.disabled = !this.v360;
     this.msg.textContent = '';
   }
@@ -178,6 +188,14 @@ export class StartScreen {
       this.gpx = null;
       this.refresh();
       this.msg.textContent = `No se pudo leer el GPX: ${(err as Error).message}`;
+      return;
+    }
+    try {
+      if (this.deps.loadAxis) await this.deps.loadAxis(this.axis);
+    } catch (err) {
+      this.axis = null;
+      this.refresh();
+      this.msg.textContent = `No se pudo leer el eje: ${(err as Error).message}`;
       return;
     }
     try {

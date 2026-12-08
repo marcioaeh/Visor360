@@ -1,3 +1,5 @@
+import type { NoteCoords, Utm } from './geo';
+
 /** Dirección de vista del visor 360, en grados. */
 export interface ViewDirection {
   yaw: number;
@@ -11,6 +13,12 @@ export interface Note {
   text: string;
   /** Hacia dónde miraba la cámara 360 al crear la nota, si el visor lo expone. */
   view?: ViewDirection;
+  /** Color de la marca (#rrggbb); sin él, el amarillo por defecto. */
+  color?: string;
+  /** Posición GPS (del .gpx) en el momento de la nota, en grados decimales WGS84. */
+  coords?: NoteCoords;
+  /** La misma posición en UTM (WGS84, zona automática). */
+  utm?: Utm;
   createdAt: string;
   updatedAt: string;
 }
@@ -29,4 +37,10 @@ export interface NotesHost {
   markersEl?: HTMLElement | null;
   /** Líneas de contexto para la cabecera del documento exportado (videos, desfase…). */
   exportDetails?: () => string[];
+  /** Dato extra de cada nota para la lista y el Word (p. ej. el kilometraje "PK 1+234"). */
+  noteDetail?: (note: Note) => string | undefined;
+  /** Título de la columna de noteDetail en el Word. */
+  noteDetailLabel?: string;
+  /** Posición GPS en un instante (del video 360), para guardarla en la nota. */
+  coordsAt?: (t: number) => NoteCoords | undefined;
 }

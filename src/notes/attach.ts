@@ -1,5 +1,5 @@
 import { mountNotes } from './index';
-import type { ViewDirection } from './types';
+import type { NotesHost, ViewDirection } from './types';
 import type { TimelineAxis } from './NotesTimeline';
 
 /** Lo que las notas usan del controlador de src/sync (window.visor.sync). */
@@ -17,6 +17,10 @@ interface AttachOptions {
   /** Video secundario: su nombre forma parte de la clave de almacenamiento. */
   other?: HTMLVideoElement;
   viewer?: { getView(): ViewDirection; setView(v: Partial<ViewDirection>): void };
+  /** Dato extra por nota (kilometraje) y su título en el Word. */
+  noteDetail?: NotesHost['noteDetail'];
+  noteDetailLabel?: string;
+  coordsAt?: NotesHost['coordsAt'];
 }
 
 function nameOf(v?: HTMLVideoElement): string {
@@ -32,7 +36,7 @@ function nameOf(v?: HTMLVideoElement): string {
  * existe (window.visor.controlBar.markersEl) o en una franja propia, y salto sincronizado
  * con window.visor.sync.seek si existe. Las notas se guardan por par de videos.
  */
-export function attachNotes({ slot, media, other, viewer }: AttachOptions) {
+export function attachNotes({ slot, media, other, viewer, noteDetail, noteDetailLabel, coordsAt }: AttachOptions) {
   const visor = () => (window as unknown as { visor?: Record<string, any> }).visor ?? {};
   const host = document.createElement('div');
   host.className = 'notes-host';
@@ -75,11 +79,16 @@ export function attachNotes({ slot, media, other, viewer }: AttachOptions) {
     setView: viewer ? (v) => viewer.setView({ yaw: v.yaw, pitch: v.pitch }) : undefined,
     markersEl,
     markersAxis,
+    noteDetail,
+    noteDetailLabel,
+    coordsAt,
     exportDetails: () => {
       const out: string[] = [];
       if (nameOf(media)) out.push(`Video 360: ${nameOf(media)}`);
-      if (nameOf(other)) out.push(`Video convencional: ${nameOf(other)}`);
-      if (sync) out.push(`Desfase: ${offset().toFixed(3)} s (convencional = 360 + desfase)`);
+      // Sin video convencional (solo 360) no hay nombre ni desfase que contar.
+      const solo = (sync as { isSolo?: boolean } | undefined)?.isSolo;
+      if (!solo && nameOf(other)) out.push(`Video convencional: ${nameOf(other)}`);
+      if (sync && !solo) out.push(`Desfase: ${offset().toFixed(3)} s (convencional = 360 + desfase)`);
       return out;
     },
   });

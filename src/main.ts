@@ -30,7 +30,17 @@ const sources = new SourcePanel({
 
 // Notas del recorrido, ancladas al tiempo del video 360 y a la dirección de vista.
 // Saltan con sync.seek (traduciendo el desfase) y pintan sus marcadores en la barra de control.
-const notes = attachNotes({ slot: stage.notesSlot, media: stage.video360, other: stage.videoFlat, viewer });
+// El kilometraje (PK) y las coordenadas de cada nota salen del mapa (GPX + eje), que se crea después.
+let mapRef: MapPanel | null = null;
+const notes = attachNotes({
+  slot: stage.notesSlot,
+  media: stage.video360,
+  other: stage.videoFlat,
+  viewer,
+  noteDetail: (n) => mapRef?.stationLabel(n.time),
+  noteDetailLabel: 'PK',
+  coordsAt: (t) => mapRef?.coordsAt(t),
+});
 
 // Mapa de la ruta .gpx (opcional), abajo a la derecha y sincronizado con el tiempo del 360.
 // Al mostrarse, la columna derecha pasa a tres filas: notas, video convencional y mapa.
@@ -45,18 +55,36 @@ const map = new MapPanel({
   viewer,
   notes: notes.store,
   onChange: () => notes.file.touch(),
+  onAxisChange: () => notes.panel.refresh(),
+  onTrackChange: () => fillCoords(true),
 });
+mapRef = map;
+// PK actual también sobre el visor 360.
+stage.pane360.appendChild(map.stationBadge);
+// Notas sin coordenadas (p. ej. creadas antes de cargar el GPX): se completan con la ruta.
+// Con `all`, se recalculan todas (tras corregir el desfase del GPX con «Fijar aquí» o a mano).
+function fillCoords(all = false) {
+  for (const n of notes.store.all()) {
+    const c = map.coordsAt(n.time);
+    if (!c) continue;
+    if (n.coords && (!all || (Math.abs(n.coords.lat - c.lat) < 1e-7 && Math.abs(n.coords.lon - c.lon) < 1e-7))) continue;
+    notes.store.update(n.id, { coords: c });
+  }
+}
 
 // El desfase (y el de la ruta GPX) viaja dentro del .json de notas: al abrirlo se recupera y al cambiarlo se guarda.
 notes.file.setExtras({
   get: () => ({
     desfase: sources.getOffset(),
     ...(map.loaded ? { gpx: { archivo: map.fileName, desfase: map.getGpxOffset() } } : {}),
+    ...(map.hasAxis ? { eje: map.getAxisState() } : {}),
   }),
   apply: (data) => {
     if (typeof data.desfase === 'number' && Number.isFinite(data.desfase)) sources.setOffset(data.desfase);
     const gpx = data.gpx as { desfase?: unknown } | undefined;
     if (gpx && typeof gpx.desfase === 'number' && Number.isFinite(gpx.desfase)) map.setGpxOffset(gpx.desfase, false);
+    if (data.eje && typeof data.eje === 'object') map.applyAxisState(data.eje as Record<string, never>);
+    fillCoords();
   },
 });
 let lastOffset = sources.getOffset();
@@ -84,7 +112,13 @@ const start = new StartScreen({
   setFlat,
   rekeyNotes: () => notes.rekey(),
   notesFile: notes.file,
-  loadGpx: async (file) => (file ? map.loadFile(file) : map.clear()),
+  loadGpx: async (file) => {
+    if (file) {
+      await map.loadFile(file);
+      fillCoords();
+    } else map.clear();
+  },
+  loadAxis: async (file) => (file ? map.loadAxisFile(file) : map.clearAxis()),
   dismissLabel: HAS_SAMPLES ? 'Ver ejemplo' : undefined,
 });
 document.body.appendChild(start.el);

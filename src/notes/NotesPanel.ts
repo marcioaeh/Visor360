@@ -3,6 +3,8 @@ import type { FileStatus, NotesFileLink } from './NotesFile';
 import type { Note, NotesHost, ViewDirection } from './types';
 import { firstLine, formatTime, parseTime, toMarkdown } from './format';
 import { notesToDocx } from './docx';
+import { formatDecimal, formatUtm } from './geo';
+import { colorPicker, lastColor, noteColor, rememberColor } from './colors';
 
 type Tab = 'timeline' | 'summary';
 
@@ -107,6 +109,12 @@ export class NotesPanel {
     this.composer.replaceChildren();
     const label = h('label', 'notes-composer__label', `Nota en ${formatTime(this.draft.time)}`);
     if (this.draft.view) label.textContent += ' · vista guardada';
+    let color = lastColor();
+    const colors = colorPicker(color, (c) => {
+      color = c;
+      rememberColor(c);
+      ta.focus();
+    });
     const ta = h('textarea', 'notes-composer__text');
     ta.rows = 3;
     ta.placeholder = 'Escribe la nota… (Enter guarda, Mayús+Enter salto de línea, Esc cancela)';
@@ -117,11 +125,11 @@ export class NotesPanel {
     const save = h('button', 'notes-btn notes-btn--primary', 'Guardar');
     save.type = 'submit';
     actions.append(cancel, save);
-    this.composer.append(label, ta, actions);
+    this.composer.append(label, colors, ta, actions);
     this.composer.onsubmit = (e) => {
       e.preventDefault();
       const text = ta.value.trim();
-      if (text && this.draft) this.store.add(this.draft.time, text, this.draft.view);
+      if (text && this.draft) this.store.add(this.draft.time, text, this.draft.view, color, this.host.coordsAt?.(this.draft.time));
       this.closeComposer();
     };
     ta.addEventListener('keydown', (e) => {
@@ -172,6 +180,11 @@ export class NotesPanel {
     this.onTime();
   }
 
+  /** Vuelve a pintar la lista (p. ej. al cambiar el eje de kilometraje). */
+  refresh(): void {
+    this.render();
+  }
+
   private empty(): HTMLElement {
     return h('p', 'notes-empty', 'Todavía no hay notas. Pulsa «＋ Nota» o la tecla N durante el recorrido para dejar una.');
   }
@@ -192,8 +205,11 @@ export class NotesPanel {
     for (const n of notes) {
       const li = h('li', 'notes-item');
       li.dataset.id = n.id;
+      li.style.setProperty('--note-color', noteColor(n));
       const meta = h('div', 'notes-item__meta');
       meta.appendChild(this.timeButton(n));
+      const detail = this.host.noteDetail?.(n);
+      if (detail) meta.appendChild(h('span', 'notes-detail', detail));
       if (n.view) meta.appendChild(h('span', 'notes-view', `◎ ${Math.round(n.view.yaw)}°`));
       const tools = h('span', 'notes-item__tools');
       const edit = h('button', 'notes-icon', '✎');
@@ -213,9 +229,18 @@ export class NotesPanel {
       meta.appendChild(tools);
       li.appendChild(meta);
       li.appendChild(this.editing === n.id ? this.editor(n) : h('p', 'notes-item__text', n.text));
+      if (n.coords && this.editing !== n.id) li.appendChild(this.coordsLine(n));
       ol.appendChild(li);
     }
     this.body.appendChild(ol);
+  }
+
+  /** Línea con las coordenadas de la nota (grados decimales y UTM). */
+  private coordsLine(n: Note): HTMLElement {
+    const p = h('p', 'notes-coords');
+    p.textContent = `${formatDecimal(n.coords!)}${n.utm ? ` · UTM ${formatUtm(n.utm)}` : ''}`;
+    p.title = 'Posición GPS de la nota (WGS84): grados decimales y UTM';
+    return p;
   }
 
   private editor(n: Note): HTMLElement {
@@ -224,6 +249,11 @@ export class NotesPanel {
     time.value = formatTime(n.time);
     time.title = 'Tiempo (m:ss)';
     time.size = 7;
+    let color = noteColor(n);
+    const colors = colorPicker(color, (c) => {
+      color = c;
+      rememberColor(c);
+    });
     const ta = h('textarea', 'notes-composer__text');
     ta.value = n.text;
     ta.rows = Math.max(2, n.text.split('\n').length);
@@ -237,12 +267,14 @@ export class NotesPanel {
     const save = h('button', 'notes-btn notes-btn--primary', 'Guardar');
     save.type = 'submit';
     actions.append(cancel, save);
-    f.append(time, ta, actions);
+    f.append(time, colors, ta, actions);
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const t = parseTime(time.value);
       this.editing = null;
-      this.store.update(n.id, { text: ta.value || n.text, ...(t !== null ? { time: t } : {}) });
+      // Si cambia el tiempo, la posición GPS de la nota se recalcula para el nuevo momento.
+      const coords = t !== null && t !== n.time ? this.host.coordsAt?.(t) : undefined;
+      this.store.update(n.id, { text: ta.value || n.text, color, ...(t !== null ? { time: t } : {}), ...(coords ? { coords } : {}) });
     });
     setTimeout(() => ta.focus());
     return f;
@@ -262,7 +294,12 @@ export class NotesPanel {
       for (const n of notes) {
         const li = h('li', 'notes-summary__row');
         li.dataset.id = n.id;
-        li.append(this.timeButton(n), h('span', 'notes-summary__text', firstLine(n.text)));
+        li.style.setProperty('--note-color', noteColor(n));
+      const sumText = h('span', 'notes-summary__text', firstLine(n.text));
+      const det = this.host.noteDetail?.(n);
+      const extra = [det, n.utm ? `UTM ${formatUtm(n.utm)}` : '', n.coords ? formatDecimal(n.coords) : ''].filter(Boolean).join(' · ');
+      if (extra) sumText.append(h('small', 'notes-coords', extra));
+      li.append(this.timeButton(n), sumText);
         ul.appendChild(li);
       }
       this.body.appendChild(ul);
@@ -291,7 +328,12 @@ export class NotesPanel {
     const details = this.host.exportDetails?.() ?? [];
     details.push(`Exportado el ${new Date().toLocaleString('es')}`);
     const base = this.file?.getStatus().kind !== 'none' ? (this.file!.getStatus() as { name: string }).name.replace(/\.json$/i, '') : `notas-${this.store.getKey()}`;
-    download(`${base.replace(/[\\/:*?"<>|]+/g, '-')}.docx`, notesToDocx(notes, { title: 'Notas del recorrido', details }), '');
+    download(`${base.replace(/[\\/:*?"<>|]+/g, '-')}.docx`, notesToDocx(notes, {
+      title: 'Notas del recorrido',
+      details,
+      noteDetail: this.host.noteDetail,
+      noteDetailLabel: this.host.noteDetailLabel,
+    }), '');
   }
 
   private renderFile(bar: HTMLElement, st: FileStatus): void {
