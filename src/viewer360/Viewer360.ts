@@ -43,9 +43,6 @@ export class Viewer360 {
   private pinchStartDist = 0;
   private pinchStartFov = 0;
   private disposed = false;
-  private readonly renderHooks = new Set<() => void>();
-  /** Lienzos que se dibujan encima del 360 y que deben salir en las capturas (p. ej. medidas). */
-  readonly overlays = new Set<HTMLCanvasElement>();
 
   constructor(
     private readonly container: HTMLElement,
@@ -110,42 +107,6 @@ export class Viewer360 {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Llama a `fn` tras dibujar cada fotograma (también el de las capturas). Devuelve cómo quitarlo. */
-  onRender(fn: () => void): () => void {
-    this.renderHooks.add(fn);
-    return () => this.renderHooks.delete(fn);
-  }
-
-  /** Dirección (yaw/pitch en grados, como getView) del punto de la imagen bajo (clientX, clientY). */
-  pick(clientX: number, clientY: number): { yaw: number; pitch: number } {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector3(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1,
-      0.5,
-    );
-    this.camera.updateMatrixWorld();
-    const v = ndc.unproject(this.camera).sub(this.camera.position).normalize();
-    // Inverso de render(): yaw 0 = -X, yaw + = -Z, arriba = +Y.
-    return {
-      yaw: THREE.MathUtils.radToDeg(Math.atan2(-v.z, -v.x)),
-      pitch: THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(v.y, -1, 1))),
-    };
-  }
-
-  /** Posición en pantalla (px CSS dentro del lienzo) de una dirección, o null si queda detrás. */
-  project(yaw: number, pitch: number): { x: number; y: number } | null {
-    const y = THREE.MathUtils.degToRad(yaw);
-    const p = THREE.MathUtils.degToRad(pitch);
-    const v = this.tmp.set(-Math.cos(p) * Math.cos(y), Math.sin(p), -Math.cos(p) * Math.sin(y));
-    v.applyMatrix4(this.camera.matrixWorldInverse);
-    if (v.z > -1e-3) return null;
-    v.applyMatrix4(this.camera.projectionMatrix);
-    const el = this.renderer.domElement;
-    return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };
-  }
-  private readonly tmp = new THREE.Vector3();
-
   /**
    * Captura de lo que se ve ahora en el visor, como JPEG (data URL) de como mucho maxW×maxH.
    * Se dibuja un fotograma y se lee en el acto (el búfer de WebGL no se conserva entre fotogramas).
@@ -163,7 +124,6 @@ export class Viewer360 {
       const ctx = c.getContext('2d');
       if (!ctx) return undefined;
       ctx.drawImage(src, 0, 0, c.width, c.height);
-      for (const o of this.overlays) if (o.width && o.height && !o.hidden) ctx.drawImage(o, 0, 0, c.width, c.height);
       return c.toDataURL('image/jpeg', quality);
     } catch {
       return undefined;
@@ -200,7 +160,6 @@ export class Viewer360 {
       -Math.sin(phi) * Math.sin(theta),
     );
     this.renderer.render(this.scene, this.camera);
-    for (const fn of this.renderHooks) fn();
   }
 
   private bindInput(el: HTMLElement): void {

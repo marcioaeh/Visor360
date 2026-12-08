@@ -7,7 +7,6 @@ import { attachNotes } from './notes/attach';
 import { StartScreen } from './start/StartScreen';
 import { Splitters } from './layout/Splitters';
 import { MapPanel } from './map/MapPanel';
-import { MeasureTool } from './viewer360/MeasureTool';
 
 const stage = createStage(document.querySelector<HTMLElement>('#app')!);
 const viewer = new Viewer360(stage.pane360, stage.video360);
@@ -75,18 +74,6 @@ const map = new MapPanel({
 mapRef = map;
 // PK actual también sobre el visor 360.
 stage.pane360.appendChild(map.stationBadge);
-// Medir sobre la imagen 360 (suelo plano + altura de cámara). «Añadir a nota» abre una nota
-// con el resultado; su captura del 360 incluye el dibujo de la medida.
-const measure = new MeasureTool({
-  pane: stage.pane360,
-  viewer,
-  media: stage.video360,
-  addNote: (text) => {
-    notes.panel.setTab('timeline');
-    notes.panel.openComposer({ text });
-  },
-  onParamsChange: () => notes.file.touch(),
-});
 // Notas sin coordenadas (p. ej. creadas antes de cargar el GPX): se completan con la ruta.
 // Con `all`, se recalculan todas (tras corregir el desfase del GPX con «Fijar aquí» o a mano).
 function fillCoords(all = false) {
@@ -104,14 +91,12 @@ notes.file.setExtras({
     desfase: sources.getOffset(),
     ...(map.loaded ? { gpx: { archivo: map.fileName, desfase: map.getGpxOffset() } } : {}),
     ...(map.hasAxis ? { eje: map.getAxisState() } : {}),
-    medicion: measure.getParams(),
   }),
   apply: (data) => {
     if (typeof data.desfase === 'number' && Number.isFinite(data.desfase)) sources.setOffset(data.desfase);
     const gpx = data.gpx as { desfase?: unknown } | undefined;
     if (gpx && typeof gpx.desfase === 'number' && Number.isFinite(gpx.desfase)) map.setGpxOffset(gpx.desfase, false);
     if (data.eje && typeof data.eje === 'object') map.applyAxisState(data.eje as Record<string, never>);
-    if (data.medicion && typeof data.medicion === 'object') measure.setParams(data.medicion as Record<string, unknown>);
     fillCoords();
   },
 });
@@ -168,6 +153,6 @@ if (!params.get('v360') && !params.get('video')) start.show();
 else if (!params.get('video')) setFlat(false);
 
 // Expuesto para depurar desde la consola del navegador.
-window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start, splitters, map, setFlat, measure });
+window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start, splitters, map, setFlat });
 
-export { stage, viewer, sync, controlBar, sources, notes, start, splitters, map, measure };
+export { stage, viewer, sync, controlBar, sources, notes, start, splitters, map };
