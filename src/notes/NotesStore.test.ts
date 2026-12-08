@@ -80,3 +80,18 @@ describe('format', () => {
     expect(md).toContain('  con grieta');
   });
 });
+
+describe('color y coordenadas de las notas', () => {
+  it('guarda color, coordenadas y UTM, y los conserva al importar', () => {
+    const s = new NotesStore('k', null);
+    const n = s.add(5, 'Alcantarilla', undefined, '#e5534b', { lat: 14.0723, lon: -87.1921 });
+    expect(n.color).toBe('#e5534b');
+    expect(n.coords).toEqual({ lat: 14.0723, lon: -87.1921 });
+    expect(n.utm?.zona).toBe('16N');
+    s.update(n.id, { color: 'rojo' as string }); // inválido: se ignora
+    expect(s.all()[0].color).toBe('#e5534b');
+    const copy = new NotesStore('k2', null);
+    copy.importFile(JSON.parse(JSON.stringify(s.toFile())), false);
+    expect(copy.all()[0]).toMatchObject({ color: '#e5534b', coords: { lat: 14.0723 }, utm: { zona: '16N' } });
+  });
+});

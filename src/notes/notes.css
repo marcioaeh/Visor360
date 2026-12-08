@@ -151,3 +151,22 @@
 .notes-file[data-state='saved'] .notes-file__label { color: var(--notes-fg); }
 .notes-file[data-state='dirty'] .notes-file__label, .notes-file[data-state='error'] .notes-file__label { color: var(--notes-accent); }
 .notes-marker.is-outside { opacity: 0.35; }
+
+/* Color de cada nota */
+.notes-item::before { border-color: var(--note-color, var(--notes-muted)); }
+.notes-item.is-active::before { background: var(--note-color, var(--notes-accent)); border-color: var(--note-color, var(--notes-accent)); }
+.notes-item .notes-time, .notes-summary__row .notes-time { color: var(--note-color, var(--notes-accent)); }
+.notes-detail { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--notes-text, #e6edf3); padding: 0 6px; border: 1px solid var(--notes-line); border-radius: 4px; }
+.notes-colors { display: flex; gap: 6px; flex-wrap: wrap; }
+.notes-color {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #1a1a1a;
+  cursor: pointer;
+}
+.notes-color.is-on { box-shadow: 0 0 0 2px #fff; }
+.notes-color:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.notes-coords { margin: 2px 0 0; font-size: 11px; color: var(--notes-muted); font-variant-numeric: tabular-nums; }
+.notes-summary__text .notes-coords { display: block; }

@@ -1,6 +1,7 @@
 import type { NotesStore } from './NotesStore';
 import type { Note } from './types';
 import { firstLine, formatTime } from './format';
+import { noteColor } from './colors';
 
 /**
  * Eje de la barra donde se pintan los marcadores. Las notas guardan el tiempo del video 360,
@@ -74,6 +75,7 @@ export class NotesTimeline {
       const m = document.createElement('button');
       m.type = 'button';
       m.className = 'notes-marker';
+      m.style.background = noteColor(n);
       const pos = this.axis.toAxis(n.time);
       m.style.left = `${Math.max(0, Math.min(100, (pos / d) * 100))}%`;
       if (pos < 0 || pos > d) m.classList.add('is-outside');

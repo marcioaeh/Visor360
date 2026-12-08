@@ -198,3 +198,20 @@ body.is-resizing-y, body.is-resizing-y * { cursor: row-resize !important; user-s
   object-fit: contain;
 }
 
+
+/* Kilometraje actual sobre el visor 360 (lo pone el mapa cuando hay eje y GPX). */
+.pk-badge {
+  position: absolute;
+  top: 8px;
+  left: 64px;
+  z-index: 1;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #0d1117;
+  background: #f2b705;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.pk-badge[hidden] { display: none; }

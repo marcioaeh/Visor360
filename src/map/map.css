@@ -2,8 +2,8 @@
 .map-panel {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   background: #1c2128;
 }
 .map-panel[hidden] { display: none; }
@@ -48,7 +48,7 @@
 .map-btn.is-on { border-color: #f2b705; color: #f2b705; }
 .map-panel.is-picking .map-btn--pick { background: #f2b705; color: #0d1117; }
 .map-panel.is-picking .map-canvas .maplibregl-canvas { cursor: crosshair; }
-.map-canvas { min-height: 0; background: #2d333b; }
+.map-canvas { flex: 1; min-height: 0; background: #2d333b; }
 .map-canvas { position: relative; }
 .map-canvas .maplibregl-ctrl-attrib { font-size: 0.65rem; }
 .map-notice {
@@ -88,3 +88,46 @@
   cursor: pointer;
 }
 .map-note:hover, .map-note:focus-visible { transform: scale(1.4); outline: none; }
+
+/* Eje de kilometraje */
+.map-axis-bar[hidden] { display: none; }
+.map-axis-bar select {
+  font: inherit;
+  color: var(--text, #e6edf3);
+  background: var(--bg, #0d1117);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 4px;
+}
+.map-tick {
+  padding: 0 4px;
+  margin-left: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #0d1117;
+  background: rgb(255 255 255 / 0.85);
+  border-left: 3px solid #fff;
+  border-radius: 2px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.map-tick.is-km { background: #f2b705; border-left-color: #f2b705; font-size: 11px; }
+.map-pk {
+  position: absolute;
+  left: 8px;
+  bottom: 30px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 10px;
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgb(13 17 23 / 0.82);
+  border: 1px solid #f2b705;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.map-pk small { font-size: 0.7rem; font-weight: 400; color: var(--muted, #8b949e); }
+.map-pk[hidden] { display: none; }

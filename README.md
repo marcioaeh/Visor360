@@ -71,3 +71,9 @@ En *Abrir recorrido* elige un `.gpx` (opcional). El mapa aparece abajo a la dere
 - **Clic en la ruta** salta a ese momento. Las **notas** aparecen como puntos amarillos: clic para ir a la nota.
 - **Alinear tiempos**: si los puntos traen hora, el primero es el segundo 0 del video 360; si no, se reparten por igual a lo largo del video. Corrige con **Desfase** (s) o con **Fijar aquí**: pausa en un momento reconocible, pulsa y haz clic en el punto de la ruta donde estaba la cámara. El desfase se guarda en el `.json` de notas.
 - Satélite y etiquetas (Esri World Imagery) y relieve (Terrain Tiles de Mapzen/AWS) necesitan **internet** y no piden clave. Sin conexión se ve la ruta sobre fondo liso.
+
+## Notas: color, coordenadas y kilometraje
+
+- **Color**: al crear o editar una nota, elige el color de su marca (barra de tiempo, lista y mapa). Las nuevas usan el último color elegido.
+- **Coordenadas**: con un `.gpx` cargado, cada nota guarda dónde se hizo, en grados decimales (WGS84) y en **UTM** (zona automática, p. ej. 16N en Honduras). Se ven en la lista y en el Word, y van en el `.json`. Si corriges el desfase del GPX se recalculan.
+- **Kilometraje (PK)**: en *Abrir recorrido* o con *Eje KML…* en el mapa, carga el eje en `.kml` o `.kmz` (se usa la línea más larga del archivo). El mapa dibuja el eje con marcas de PK (cada 10 m … 1 km), muestra el PK actual y la distancia lateral al eje, y el PK aparece sobre el 360, en cada nota y en el Word. *Inicio* fija el PK del primer punto (p. ej. `12+350`) y *⇄ Sentido* cuenta desde el otro extremo. Se guarda en el `.json`.
