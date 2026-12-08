@@ -71,6 +71,8 @@ En *Abrir recorrido* elige un `.gpx` (opcional). El mapa aparece abajo a la dere
 - El **punto** amarillo sigue el tiempo del video 360. En amarillo, el tramo ya recorrido.
 - **Clic en la ruta** salta a ese momento. Las **notas** aparecen como puntos amarillos: clic para ir a la nota.
 - **Alinear tiempos**: si los puntos traen hora, el primero es el segundo 0 del video 360; si no, se reparten por igual a lo largo del video. Corrige con **Desfase** (s) o con **Fijar aquí**: pausa en un momento reconocible, pulsa y haz clic en el punto de la ruta donde estaba la cámara. El desfase se guarda en el `.json` de notas.
+- **Medir**: botón *Medir* y clics en el mapa: distancia, perímetro y área (m² y ha); con eje, PK de inicio y fin y ΔPK. *Deshacer*, *Borrar* y *Terminar* (o Esc).
+- **Ir a PK**: en la barra del eje escribe un PK (p. ej. `2+350`) y Enter: el video va al momento en que la ruta GPX pasa por ahí.
 - **Etiquetas**: nombres de calles, lugares de interés (comercios, escuelas, iglesias…), barrios y poblados, ríos y cerros, de OpenStreetMap (vía OpenFreeMap, sin clave). El botón *Etiquetas* las muestra u oculta. Las calles salen desde el zoom 13 y los lugares de interés desde el 14.
 - Satélite (Esri World Imagery) y relieve (Terrain Tiles de Mapzen/AWS) necesitan **internet** y no piden clave. Sin conexión se ve la ruta sobre fondo liso.
 

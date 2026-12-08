@@ -158,3 +158,25 @@
 .map-pk small { font-size: 0.7rem; font-weight: 400; color: var(--muted, #8b949e); }
 .map-pk[hidden] { display: none; }
 .map-tick[hidden] { display: none; }
+
+/* Medir */
+.map-panel.is-measuring .maplibregl-canvas { cursor: crosshair; }
+.map-measure {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  min-width: 190px;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  color: #e6edf3;
+  background: rgb(13 17 23 / 0.9);
+  border: 1px solid #ff4fd8;
+  border-radius: 6px;
+}
+.map-measure[hidden] { display: none; }
+.map-measure__row { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; }
+.map-measure__row strong { font-variant-numeric: tabular-nums; }
+.map-measure__hint { margin: 0 0 4px; color: var(--muted, #8b949e); }
+.map-measure__actions { display: flex; gap: 4px; margin-top: 6px; }
+.map-offset input.is-invalid { border-color: #e5534b; }

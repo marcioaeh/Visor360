@@ -38,8 +38,10 @@ export function buildStyle(): StyleSpecification {
         url: `${OFM}/planet`,
         attribution: '© OpenFreeMap © OpenMapTiles · datos © OpenStreetMap',
       },
-      sat: raster('World_Imagery', '© Esri, Maxar, Earthstar Geographics'),
-      roads: raster('Reference/World_Transportation', '', 18),
+      // Esri no tiene imagen a zoom 18–19 en muchas zonas rurales: en vez de una tesela vacía
+      // ("Map data not yet available"), se pide hasta el 17 y MapLibre amplía esa imagen al acercarse.
+      sat: raster('World_Imagery', '© Esri, Maxar, Earthstar Geographics', 17),
+      roads: raster('Reference/World_Transportation', '', 17),
       labels: raster('Reference/World_Boundaries_and_Places', '', 18),
       dem: {
         type: 'raster-dem',
