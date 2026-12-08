@@ -107,6 +107,29 @@ export class Viewer360 {
     this.camera.updateProjectionMatrix();
   }
 
+  /**
+   * Captura de lo que se ve ahora en el visor, como JPEG (data URL) de como mucho maxW×maxH.
+   * Se dibuja un fotograma y se lee en el acto (el búfer de WebGL no se conserva entre fotogramas).
+   */
+  snapshot(maxW = 960, maxH = 600, quality = 0.78): string | undefined {
+    if (this.disposed) return undefined;
+    try {
+      this.render();
+      const src = this.renderer.domElement;
+      if (!src.width || !src.height) return undefined;
+      const scale = Math.min(1, maxW / src.width, maxH / src.height);
+      const c = document.createElement('canvas');
+      c.width = Math.round(src.width * scale);
+      c.height = Math.round(src.height * scale);
+      const ctx = c.getContext('2d');
+      if (!ctx) return undefined;
+      ctx.drawImage(src, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', quality);
+    } catch {
+      return undefined;
+    }
+  }
+
   dispose(): void {
     this.disposed = true;
     this.renderer.setAnimationLoop(null);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { notesToDocx, zipStore } from './docx';
+import { TINY_JPEG } from './testJpeg';
 
 /** Lee las entradas de un zip "store" (sin compresión). */
 function unzip(bytes: Uint8Array): Record<string, string> {
@@ -18,19 +19,35 @@ function unzip(bytes: Uint8Array): Record<string, string> {
 }
 
 describe('exportar a Word', () => {
-  it('genera un zip con las tres partes de un .docx', async () => {
+  it('genera un zip con las partes de un .docx', async () => {
     const blob = notesToDocx(
       [{ id: 'a', time: 75, text: 'Fachada <norte> & "sur"\nsegunda línea', view: { yaw: 30.4, pitch: -5 }, createdAt: '', updatedAt: '' }],
       { details: ['Video 360: a.mp4'] },
     );
     expect(blob.type).toContain('wordprocessingml');
     const files = unzip(new Uint8Array(await blob.arrayBuffer()));
-    expect(Object.keys(files)).toEqual(['[Content_Types].xml', '_rels/.rels', 'word/document.xml']);
+    expect(Object.keys(files)).toEqual(['[Content_Types].xml', '_rels/.rels', 'word/document.xml', 'word/_rels/document.xml.rels']);
     const doc = files['word/document.xml'];
     expect(doc).toContain('1:15');
     expect(doc).toContain('Fachada &lt;norte&gt; &amp; &quot;sur&quot;</w:t><w:br/><w:t xml:space="preserve">segunda línea');
     expect(doc).toContain('30°, -5°');
     expect(doc).toContain('Video 360: a.mp4');
+  });
+
+  it('incluye las capturas como imágenes, el número y la categoría de la nota', async () => {
+    const blob = notesToDocx(
+      [{ id: 'a', time: 5, text: 'Bache profundo', categoria: 'bache', fotos: { v360: TINY_JPEG, mapa: TINY_JPEG }, createdAt: '', updatedAt: '' }],
+      { numberOf: () => 7 },
+    );
+    const files = unzip(new Uint8Array(await blob.arrayBuffer()));
+    expect(Object.keys(files).filter((f) => f.startsWith('word/media/'))).toHaveLength(2);
+    expect(files['word/_rels/document.xml.rels']).toContain('Target="media/nota-7-v360-1.jpg"');
+    expect(files['[Content_Types].xml']).toContain('Extension="jpg"');
+    const doc = files['word/document.xml'];
+    expect(doc).toContain('r:embed="rIdImg1"');
+    expect(doc).toContain('r:embed="rIdImg2"');
+    expect(doc).toContain('BACHE');
+    expect(doc).toContain('>7</w:t>');
   });
 
   it('calcula el CRC32 estándar', () => {

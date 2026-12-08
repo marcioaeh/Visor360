@@ -6,6 +6,14 @@ export interface ViewDirection {
   pitch: number;
 }
 
+/** Imágenes guardadas con la nota (data:image/jpeg;base64,…). */
+export interface NoteShots {
+  /** Lo que se veía en el visor 360. */
+  v360?: string;
+  /** El mapa con la posición. */
+  mapa?: string;
+}
+
 export interface Note {
   id: string;
   /** Segundo del recorrido (tiempo del video maestro) al que se ancla la nota. */
@@ -19,6 +27,10 @@ export interface Note {
   coords?: NoteCoords;
   /** La misma posición en UTM (WGS84, zona automática). */
   utm?: Utm;
+  /** Tipo de nota (bache, drenaje…), id de CATEGORIES; sin él, «Sin categoría». */
+  categoria?: string;
+  /** Capturas del momento de la nota, como data URL JPEG. */
+  fotos?: NoteShots;
   createdAt: string;
   updatedAt: string;
 }
@@ -43,4 +55,12 @@ export interface NotesHost {
   noteDetailLabel?: string;
   /** Posición GPS en un instante (del video 360), para guardarla en la nota. */
   coordsAt?: (t: number) => NoteCoords | undefined;
+  /** Captura de lo que se ve en el 360 (JPEG data URL). */
+  snapshot360?: () => string | undefined;
+  /** Captura del mapa con la posición actual (JPEG data URL); undefined sin mapa. */
+  snapshotMap?: () => Promise<string | undefined>;
+  /** Líneas de la ruta (GPX) y del eje para el plano del informe y el KML, en [lon, lat]. */
+  routeLines?: () => { ruta?: [number, number][]; eje?: [number, number][] };
+  /** Datos del recorrido para la portada del informe (archivos, etc.). */
+  reportFiles?: () => string[];
 }

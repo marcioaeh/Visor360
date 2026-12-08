@@ -71,7 +71,7 @@ export class NotesTimeline {
     const d = this.axis.duration();
     this.layer.replaceChildren();
     if (!Number.isFinite(d) || d <= 0) return;
-    for (const n of this.store.all()) {
+    for (const n of this.store.visible()) {
       const m = document.createElement('button');
       m.type = 'button';
       m.className = 'notes-marker';

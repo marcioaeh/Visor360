@@ -1,6 +1,8 @@
 import type { Note } from './types';
 import { formatTime } from './format';
 import { noteColor } from './colors';
+import { categoryById } from './categories';
+import { dataUrlBytes, jpegSize } from './shots';
 
 /**
  * Exporta las notas a un documento de Word (.docx) sin dependencias: el .docx es un zip
@@ -14,16 +16,42 @@ export interface DocxInfo {
   /** Columna extra por nota (p. ej. kilometraje); se omite si ninguna nota la tiene. */
   noteDetail?: (note: Note) => string | undefined;
   noteDetailLabel?: string;
+  /** Número de cada nota (columna N°); por defecto, su posición en la lista. */
+  numberOf?: (note: Note) => number;
+  /** Incluir las capturas (360 y mapa) bajo cada nota. Por defecto, sí. */
+  images?: boolean;
+}
+
+interface DocImage {
+  rid: string;
+  file: string;
+  bytes: Uint8Array;
+  width: number;
+  height: number;
 }
 
 export function notesToDocx(notes: readonly Note[], info: DocxInfo = {}): Blob {
-  const files: [string, string][] = [
-    ['[Content_Types].xml', CONTENT_TYPES],
-    ['_rels/.rels', RELS],
-    ['word/document.xml', documentXml(notes, info)],
-  ];
+  const images: DocImage[] = [];
+  const doc = documentXml(notes, info, images);
   const enc = new TextEncoder();
-  return new Blob([zipStore(files.map(([n, c]) => [n, enc.encode(c)] as const)) as BlobPart], {
+  const files: (readonly [string, Uint8Array])[] = [
+    ['[Content_Types].xml', enc.encode(CONTENT_TYPES)],
+    ['_rels/.rels', enc.encode(RELS)],
+    ['word/document.xml', enc.encode(doc)],
+    [
+      'word/_rels/document.xml.rels',
+      enc.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          images
+            .map((im) => `<Relationship Id="${im.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${im.file}"/>`)
+            .join('') +
+          '</Relationships>',
+      ),
+    ],
+    ...images.map((im) => [`word/media/${im.file}`, im.bytes] as const),
+  ];
+  return new Blob([zipStore(files) as BlobPart], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
 }
@@ -33,6 +61,7 @@ const CONTENT_TYPES =
   '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
   '<Default Extension="xml" ContentType="application/xml"/>' +
+  '<Default Extension="jpg" ContentType="image/jpeg"/>' +
   '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
   '</Types>';
 
@@ -67,13 +96,31 @@ function para(content: string, spacingAfter = 120): string {
   return `<w:p><w:pPr><w:spacing w:after="${spacingAfter}"/></w:pPr>${content}</w:p>`;
 }
 
-function cell(content: string, width: number, header = false): string {
+function cell(content: string, width: number, header = false, span = 1): string {
   const shade = header ? '<w:shd w:val="clear" w:color="auto" w:fill="E7E9EE"/>' : '';
-  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${shade}</w:tcPr>${para(content, 0)}</w:tc>`;
+  const grid = span > 1 ? `<w:gridSpan w:val="${span}"/>` : '';
+  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${grid}${shade}</w:tcPr>${para(content, 0)}</w:tc>`;
+}
+
+const EMU_PER_DXA = 635;
+
+/** Imagen en línea (DrawingML) de `w` dxa de ancho. */
+function picture(im: DocImage, w: number, id: number): string {
+  const cx = Math.round(w * EMU_PER_DXA);
+  const cy = Math.round((cx * im.height) / im.width);
+  return (
+    `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>` +
+    `<wp:docPr id="${id}" name="Captura ${id}"/>` +
+    '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+    `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${im.file}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="${im.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
+    '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
+  );
 }
 
 
-function documentXml(notes: readonly Note[], info: DocxInfo): string {
+function documentXml(notes: readonly Note[], info: DocxInfo, images: DocImage[]): string {
   const body: string[] = [];
   body.push(para(run(info.title ?? 'Notas del recorrido', { bold: true, size: 36 }), 200));
   for (const d of info.details ?? []) body.push(para(run(d, { color: '555555', size: 20 }), 40));
@@ -94,10 +141,19 @@ function documentXml(notes: readonly Note[], info: DocxInfo): string {
     };
     type Col = { title: string; width: number; cell: (n: Note, i: number) => string };
     const small = (t: string) => run(t, { color: '555555', size: 18 });
+    const num = (n: Note, i: number) => info.numberOf?.(n) ?? i + 1;
     const cols: Col[] = [
-      { title: 'Tiempo', width: 1150, cell: (n) => run('● ', { color: dotColor(n) }) + run(formatTime(n.time), { bold: true }) },
+      { title: 'N°', width: 500, cell: (n, i) => run(String(num(n, i)), { bold: true }) },
+      { title: 'Tiempo', width: 1050, cell: (n) => run('● ', { color: dotColor(n) }) + run(formatTime(n.time), { bold: true }) },
       ...(withExtra ? [{ title: info.noteDetailLabel ?? 'Dato', width: 1150, cell: (_n: Note, i: number) => run(extra[i]) }] : []),
-      { title: 'Nota', width: 0, cell: (n) => run(n.text) },
+      {
+        title: 'Nota',
+        width: 0,
+        cell: (n) => {
+          const cat = categoryById(n.categoria);
+          return (cat ? run(cat.name.toUpperCase(), { bold: true, size: 16, color: dotColor({ ...n, color: cat.color }) }) + '<w:r><w:br/></w:r>' : '') + run(n.text);
+        },
+      },
       ...(withCoords
         ? [
             {
@@ -117,7 +173,18 @@ function documentXml(notes: readonly Note[], info: DocxInfo): string {
     cols.find((c) => c.title === 'Nota')!.width = TOTAL - cols.reduce((a, c) => a + c.width, 0);
     const rows = [
       `<w:tr><w:trPr><w:tblHeader/></w:trPr>${cols.map((c) => cell(run(c.title, { bold: true }), c.width, true)).join('')}</w:tr>`,
-      ...notes.map((n, i) => `<w:tr>${cols.map((c) => cell(c.cell(n, i), c.width)).join('')}</w:tr>`),
+      ...notes.flatMap((n, i) => {
+        const row = `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cols.map((c) => cell(c.cell(n, i), c.width)).join('')}</w:tr>`;
+        const pics = info.images === false ? [] : shotsOf(n, num(n, i), images);
+        if (!pics.length) return [row];
+        // Capturas en una fila bajo la nota, a lo ancho de la tabla: 360 grande y mapa al lado.
+        const avail = TOTAL - 200 - (pics.length - 1) * 120;
+        const totalRatio = pics.reduce((a, p) => a + p.width / p.height, 0);
+        const content = pics
+          .map((p, k) => (k ? run('  ') : '') + picture(p, Math.min(avail * ((p.width / p.height) / totalRatio), 6200), images.indexOf(p) + 1))
+          .join('');
+        return [row, `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(content, TOTAL, false, cols.length)}</w:tr>`];
+      }),
     ];
     body.push(
       `<w:tbl><w:tblPr><w:tblW w:w="${TOTAL}" w:type="dxa"/><w:tblBorders>${border}</w:tblBorders>` +
@@ -129,9 +196,27 @@ function documentXml(notes: readonly Note[], info: DocxInfo): string {
   const sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>';
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"' +
+    ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"' +
+    ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">' +
     `<w:body>${body.join('')}${sect}</w:body></w:document>`
   );
+}
+
+/** Registra las capturas JPEG de la nota como imágenes del documento. */
+function shotsOf(n: Note, num: number, images: DocImage[]): DocImage[] {
+  const out: DocImage[] = [];
+  for (const k of ['v360', 'mapa'] as const) {
+    const url = n.fotos?.[k];
+    if (!url || !url.startsWith('data:image/jpeg')) continue;
+    const bytes = dataUrlBytes(url);
+    const size = jpegSize(bytes);
+    if (!size) continue;
+    const im: DocImage = { rid: `rIdImg${images.length + 1}`, file: `nota-${num}-${k}-${images.length + 1}.jpg`, bytes, ...size };
+    images.push(im);
+    out.push(im);
+  }
+  return out;
 }
 
 // --- zip mínimo (método "store", sin compresión) ---
