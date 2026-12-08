@@ -1,0 +1,361 @@
+# Guía de uso del Visor 360
+
+Versión de la aplicación: **v1.0.17**
+
+El Visor 360 reproduce un video 360° de un recorrido (por ejemplo, una inspección de carretera) junto con la ruta GPS en un mapa satelital, y permite dejar notas ancladas a cada momento del video. Las notas guardan el tiempo, la dirección en la que se miraba, el tipo de problema, las coordenadas, el kilometraje (PK) y capturas de pantalla, y se pueden exportar a Word, Excel, PDF, CSV y Google Earth.
+
+Toda la aplicación es un solo archivo, `visor360.html`. No se instala nada y los videos no se suben a ningún sitio: se reproducen desde tu equipo.
+
+## Contenido
+
+1. [Antes de empezar](#1-antes-de-empezar)
+2. [Abrir un recorrido](#2-abrir-un-recorrido)
+3. [La pantalla principal](#3-la-pantalla-principal)
+4. [Reproducción y desfase](#4-reproducción-y-desfase)
+5. [Notas](#5-notas)
+6. [El mapa](#6-el-mapa)
+7. [Kilometraje (PK) con un eje KML](#7-kilometraje-pk-con-un-eje-kml)
+8. [Exportar](#8-exportar)
+9. [Atajos de teclado y ratón](#9-atajos-de-teclado-y-ratón)
+10. [Problemas frecuentes](#10-problemas-frecuentes)
+
+---
+
+## 1. Antes de empezar
+
+### 1.1 Descargar la aplicación
+
+1. Entra en la [última versión](https://github.com/marcioaeh/Visor360/releases/latest) del repositorio.
+2. En *Assets*, descarga **`visor360.html`**.
+3. Guárdalo en la carpeta del recorrido, junto a los videos, el `.gpx` y el `.kml`/`.kmz`. Así todo queda a mano cuando el navegador pida elegir archivos.
+
+### 1.2 Navegador recomendado
+
+Usa **Google Chrome** o **Microsoft Edge** (versiones actuales). Son los únicos que permiten que la aplicación **guarde las notas solas** en el archivo `.json` cada vez que cambias algo.
+
+En Firefox y Safari todo funciona salvo ese guardado automático: allí las notas se guardan descargando el `.json` con el botón *Guardar archivo* / *Guardar* (ver [Problemas frecuentes](#10-problemas-frecuentes)).
+
+### 1.3 Abrir la aplicación
+
+Haz doble clic en `visor360.html`. Se abre en el navegador predeterminado; si no es Chrome o Edge, haz clic derecho › *Abrir con* › Chrome (o Edge).
+
+### 1.4 Qué archivos usa
+
+| Archivo | ¿Obligatorio? | Para qué sirve |
+| --- | --- | --- |
+| Video 360° (`.mp4`, `.webm`, `.mov`…) en formato equirectangular | Sí | El video principal. Marca el tiempo y lleva el sonido. |
+| Video convencional (plano) | No | Un segundo video sincronizado con el 360 (por ejemplo, una cámara frontal). |
+| Notas (`.json`) | No | El archivo donde se guardan las notas. Si no lo eliges, se crea uno nuevo. |
+| Ruta GPS (`.gpx`) | No | Activa el mapa satelital, las coordenadas de cada nota y el kilometraje. |
+| Eje (`.kml` o `.kmz`) | No | Línea del eje de la vía para calcular el PK. Se dibuja todo su contenido. |
+
+---
+
+## 2. Abrir un recorrido
+
+Al abrir la aplicación aparece la ventana **Abrir recorrido**. Más tarde puedes volver a ella con el botón *Abrir recorrido…* de la cabecera.
+
+![Ventana Abrir recorrido con los archivos elegidos](img/01-abrir-recorrido.jpg)
+
+1. **Video 360°**: pulsa *Elegir video 360…* y selecciona el video. Es el único obligatorio; hasta que lo elijas, *Empezar* está desactivado.
+2. **Video convencional** (opcional): *Elegir video…*. Si no eliges ninguno, la pantalla queda solo con el 360, las notas y el mapa.
+3. **Notas (.json)** (opcional): *Abrir notas existentes…* para continuar un trabajo anterior. Si no eliges ninguno, al pulsar *Empezar* el navegador te pedirá dónde **crear** un archivo nuevo: guárdalo en la carpeta del recorrido.
+4. **Ruta GPS (.gpx)** (opcional): *Elegir .gpx…*.
+5. **Eje para kilometraje (.kml / .kmz)** (opcional): *Elegir eje…*.
+
+Cada fila elegida se marca en verde con el nombre del archivo. Pulsa **Empezar**.
+
+> **Permiso de guardado.** Al pulsar *Empezar* con un `.json` existente, Chrome o Edge preguntan si la página puede **modificar** ese archivo. Acepta (*Editar archivo* / *Permitir*): sin ese permiso las notas no se guardan en el archivo. Si lo rechazaste, pulsa luego *Permitir guardar* en el panel de notas.
+
+El `.json` guarda, además de las notas, el desfase entre videos, el desfase del GPX y los ajustes del eje (inicio, sentido, intervalo y línea elegida). Al abrirlo otra vez, todo vuelve como estaba. El `.gpx` y el `.kml` hay que volver a elegirlos en cada sesión.
+
+---
+
+## 3. La pantalla principal
+
+![Pantalla principal: video 360 a la izquierda, notas arriba a la derecha y mapa abajo a la derecha](img/02-pantalla-principal.jpg)
+
+- **Cabecera**: *Abrir recorrido…*, *Cargar videos* (cambiar videos y desfase) y *Mapa* (vuelve a mostrar el mapa si lo ocultaste).
+- **Izquierda, visor 360°**: arrastra con el ratón (o el dedo) para mirar alrededor; la rueda (o el pellizco) acerca y aleja. Arriba se ve el PK actual si hay eje cargado.
+- **Derecha arriba, notas**: lista de notas, archivo `.json`, filtros y exportación.
+- **Derecha abajo, mapa**: la ruta GPX con la posición del momento actual.
+- **Pie, barra de reproducción**: un único control para todo, con las marcas de color de las notas.
+
+### 3.1 Con video convencional
+
+Si eliges también un video convencional, la columna derecha pasa a tres filas: notas arriba, video convencional en el medio y mapa abajo.
+
+![Distribución con video convencional: notas, video plano y mapa en la columna derecha](img/03-distribucion-con-convencional.jpg)
+
+### 3.2 Cambiar el tamaño de los paneles
+
+Los bordes entre paneles se **arrastran**: el vertical cambia el ancho del 360 frente a la columna derecha y los horizontales el alto de notas, video y mapa. Los tamaños se recuerdan en el navegador.
+
+- **Doble clic** en un borde lo devuelve a su tamaño por defecto.
+- Con el teclado: haz clic en un borde (o llega con Tab) y usa las flechas (Mayús + flecha mueve más). *Inicio* o *Enter* lo restablecen.
+
+---
+
+## 4. Reproducción y desfase
+
+### 4.1 Control único
+
+La barra inferior controla todos los videos y el mapa a la vez:
+
+- **▶ / ❚❚**: reproducir o pausar (también la **barra espaciadora**).
+- **Barra de tiempo**: arrastra para ir a cualquier momento. Las **marcas de color** son las notas: un clic lleva a esa nota.
+- **← / →**: retrocede o avanza 5 segundos.
+- A la derecha, el tiempo actual y la duración.
+
+Sin video convencional, el 360 marca el tiempo y lleva el sonido. Con él, el convencional es el reloj y el sonido, y el 360 se corrige solo para seguirlo. Si uno de los dos se queda cargando, se pausan ambos.
+
+### 4.2 Cargar videos y ajustar el desfase
+
+Pulsa **Cargar videos** en la cabecera.
+
+![Panel Cargar videos con el desfase inicial](img/14-cargar-videos.jpg)
+
+- **Abrir archivo…** o arrastra el archivo sobre la casilla del 360 o del convencional.
+- **URL**: pega el enlace directo a un `.mp4` o `.webm` y pulsa *Cargar URL*. Los enlaces de YouTube, Vimeo o Google Drive no sirven (son páginas, no archivos). Para el 360, el servidor debe permitir CORS.
+- **Desfase inicial** (segundos; admite `1:02.5`): `convencional = 360 + desfase`. Es positivo si el convencional empezó a grabar antes que el 360.
+  - Ajusta con el deslizador, escribiendo el valor o con los botones **−1 s, −0.1 s, −1 fotograma, +1 fotograma, +0.1 s, +1 s**.
+  - **Usar posición actual**: pon los dos videos en el mismo instante reconocible (por ejemplo, una palmada) y pulsa; el desfase se calcula solo.
+  - **Poner a 0** borra el desfase.
+  - **Copiar enlace** copia una dirección con las URLs y el desfase (solo para videos por URL; los archivos locales no se pueden compartir).
+
+El desfase se guarda en el `.json` de notas.
+
+---
+
+## 5. Notas
+
+### 5.1 Crear una nota
+
+1. Ve al momento que quieres anotar y orienta la vista 360 hacia lo que quieres mostrar.
+2. Pulsa **＋ Nota** (el botón muestra el tiempo actual) o la tecla **N**. El video se pausa.
+3. Elige el **tipo** en la lista desplegable y, si quieres, otro **color**.
+4. Deja marcada **Guardar capturas** para guardar una imagen del 360 y otra del mapa en ese instante.
+5. Escribe el texto y pulsa **Enter** o *Guardar*. *Mayús + Enter* hace un salto de línea; *Esc* cancela.
+
+Al guardar, el video continúa si estaba reproduciéndose.
+
+![Editor de nota nueva: tipo, color, capturas y texto](img/05-nueva-nota.jpg)
+
+Cada nota guarda:
+
+- el **tiempo** del video 360 y la **dirección de vista** (◎ grados): al ir a la nota, el 360 vuelve a mirar hacia allí;
+- el **tipo** y el **color**;
+- las **coordenadas** en grados decimales (WGS84) y en **UTM** (zona automática, por ejemplo 16N en Honduras), si hay un `.gpx` cargado;
+- el **PK**, si hay un eje cargado;
+- las **capturas** del 360 y del mapa.
+
+### 5.2 Tipos y colores
+
+| Tipo | Color |
+| --- | --- |
+| Bache | rojo |
+| Fisura / grieta | naranja |
+| Señalización / defensas | amarillo |
+| Drenaje | azul |
+| Talud / deslizamiento | violeta |
+| Puente / estructura | rosa |
+| Vegetación / limpieza | verde |
+| Otro | blanco |
+
+El tipo fija el color de la marca en la barra, en la lista, en el mapa y en los informes. Puedes cambiar el color a mano con las muestras de color. Las notas nuevas usan el último tipo y color elegidos.
+
+### 5.3 Línea de tiempo
+
+La pestaña **Línea de tiempo** muestra todas las notas en orden. La nota del momento actual se resalta mientras el video avanza.
+
+![Pestaña Línea de tiempo con número, tiempo, PK, tipo, texto, capturas y coordenadas](img/06-linea-de-tiempo.jpg)
+
+En cada nota:
+
+- **N°** (círculo de color): número de la nota, el mismo que en los informes.
+- **Tiempo** (p. ej. `0:02`): clic para ir a ese momento y a esa vista.
+- **PK** y **◎ dirección** de la vista.
+- **✎ Editar**: cambia el tiempo (`m:ss`), el tipo, el color y el texto; con *📷 Capturar de nuevo* reemplaza las capturas por lo que se ve ahora, y con *Quitar* las borra.
+- **🗑 Borrar** (pide confirmación).
+- **Capturas**: clic para verlas en grande (*Esc* o clic para cerrar).
+- **Coordenadas**: grados decimales y UTM.
+
+### 5.4 Resumen
+
+La pestaña **Resumen** muestra una línea por nota (número, tiempo, primera línea del texto, PK, UTM y coordenadas) con el total de notas y el tramo de tiempo que cubren. Debajo hay botones rápidos de exportación, además de **Copiar texto** y **.md** (texto en formato Markdown).
+
+![Pestaña Resumen](img/07-resumen.jpg)
+
+### 5.5 Filtrar por tipo
+
+Cuando hay notas de más de un tipo, bajo el archivo aparecen **chips** con el número de notas de cada tipo. Un clic en un chip muestra solo ese tipo; puedes activar varios. *Todas* quita el filtro.
+
+El filtro se aplica a la lista, a las marcas de la barra, a los puntos del mapa y a **lo que se exporta**.
+
+![Filtro por tipo: solo baches](img/08-filtro.jpg)
+
+### 5.6 El archivo de notas (.json)
+
+La franja bajo las pestañas indica dónde se guardan las notas:
+
+| Mensaje | Qué significa | Qué hacer |
+| --- | --- | --- |
+| `📄 archivo.json · guardado 21:13:08` | Guardado automático correcto (hora del último guardado). | Nada. |
+| `guardando…` | Se está escribiendo el archivo. | Nada. |
+| `sin permiso para guardar` | El navegador no dejó escribir. | Pulsa **Permitir guardar** y acepta el aviso. |
+| `error al guardar` | Falló la escritura (archivo movido, disco lleno…). | Pulsa **Reintentar**. |
+| `cambios sin guardar` (Firefox/Safari) | No hay guardado automático. | Pulsa **Guardar** para descargar el `.json`. |
+| `Sin archivo: las notas solo están en este navegador` | No hay `.json` enlazado. | Pulsa **Crear archivo…** (o *Guardar archivo*). |
+
+- **Abrir…** carga otro `.json` de notas para este recorrido.
+- Si intentas cerrar la pestaña con cambios sin guardar, el navegador avisa.
+- Como copia de seguridad, las notas también se guardan en el navegador, asociadas a los nombres de los videos.
+
+---
+
+## 6. El mapa
+
+El mapa aparece al cargar un `.gpx`. Muestra la ruta sobre imagen satelital, el **punto amarillo** de la posición en el momento actual del video 360 y, en amarillo, el tramo ya recorrido. Las notas aparecen como puntos de su color: clic en uno para ir a esa nota.
+
+> Las capturas de esta guía se tomaron **sin conexión**, por eso el mapa se ve sobre fondo liso y con el aviso *Sin conexión*. Con internet se ve la imagen satelital.
+
+### 6.1 Barra del mapa
+
+| Control | Qué hace |
+| --- | --- |
+| Nombre de la ruta | Nombre del `.gpx` cargado. |
+| **Desfase** (s) | Segundo del video 360 en el que cae el primer punto del GPX. Ajústalo si el punto va adelantado o atrasado. |
+| **Fijar aquí** | Alinea a mano: pausa en un momento reconocible, pulsa *Fijar aquí* y haz clic en el punto de la ruta donde estaba la cámara. |
+| **Vista: Dron / Cenital / Libre** | Cambia el tipo de cámara (ver abajo). |
+| **Etiquetas** | Muestra u oculta nombres de calles, lugares de interés, barrios, ríos y cerros (OpenStreetMap). Las calles salen desde el zoom 13 y los lugares desde el 14. |
+| **Relieve** | Terreno en 3D (experimental, apagado por defecto). |
+| **Medir** | Mide distancias y áreas en el mapa (ver 6.4). |
+| **Eje KML…** | Carga el eje para el kilometraje (ver sección 7). |
+| **×** | Oculta el mapa. El botón *Mapa* de la cabecera lo vuelve a mostrar. |
+
+### 6.2 Vistas Dron, Cenital y Libre
+
+- **Dron**: cámara inclinada detrás de la posición, que gira con el rumbo de la marcha.
+- **Cenital**: vista desde arriba con el norte hacia arriba, siguiendo la posición.
+- **Libre**: el mapa no sigue al video; puedes moverlo a tu gusto. Arrastrar el mapa pasa a *Libre* automáticamente.
+
+Cada clic en el botón *Vista* pasa a la siguiente. El zoom y la inclinación se recuerdan. Los botones **+ / −** y la brújula de la esquina también funcionan.
+
+![Mapa en vista de dron con el eje, las marcas de PK y el contenido del KML](img/09-mapa-dron.jpg)
+
+![Mapa en vista cenital](img/10-mapa-cenital.jpg)
+
+### 6.3 Moverse por la ruta
+
+- **Clic en la ruta**: el video salta al momento en que se pasó por ese punto.
+- **Clic en un punto de nota**: va a esa nota.
+
+**Cómo se alinean los tiempos**: si los puntos del GPX traen hora, el primero corresponde al segundo 0 del video 360 (más el *Desfase*); si no traen hora, los puntos se reparten por igual a lo largo del video. Al corregir el desfase, las coordenadas de las notas se recalculan.
+
+### 6.4 Medir en el mapa
+
+1. Pulsa **Medir**.
+2. Haz clic en el mapa para poner puntos.
+3. El cuadro muestra la **distancia**, el **perímetro** y el **área** (m² y ha). Con un eje cargado, también el **PK de inicio**, el **PK de fin** y el **ΔPK**.
+4. **Deshacer** quita el último punto, **Borrar** empieza otra medida y **Terminar** (o *Esc*) sale.
+
+![Medición en el mapa: distancia, perímetro, área y PK](img/11-mapa-medir.jpg)
+
+---
+
+## 7. Kilometraje (PK) con un eje KML
+
+Carga el eje en *Abrir recorrido* (fila 5) o con **Eje KML…** en el mapa. Se dibuja todo el contenido del `.kml`/`.kmz` (líneas, polígonos y puntos con nombre, con sus colores) y una de sus líneas se usa como eje.
+
+Aparece una segunda barra en el mapa:
+
+| Control | Qué hace |
+| --- | --- |
+| **PK** | Enciende o apaga el kilometraje en pantalla (marcas en el mapa y PK actual en el mapa y en el 360). Las notas y los informes conservan el PK aunque esté apagado. |
+| **Ir a PK** | Escribe un PK (p. ej. `2+350`) y pulsa *Enter*: el video va al momento en que la ruta GPX pasa por ahí. |
+| **Eje** | Elige qué línea del KML es el eje (por defecto, la más larga). |
+| **Inicio** | PK del primer punto del eje (p. ej. `12+350`). |
+| **Marcas cada** | Separación de las marcas de PK en el mapa (de 10 m a 1 km). |
+| **⇄ Sentido** | Cuenta el kilometraje desde el otro extremo del eje. |
+| **Ver KML** | Muestra u oculta el resto del contenido del KML. |
+| **Quitar KML** | Quita el eje y todo el KML. |
+
+Abajo a la izquierda del mapa se ve el **PK actual** y la distancia lateral al eje (o *sobre el eje*). El mismo PK aparece arriba del visor 360 y en cada nota. Los ajustes del eje se guardan en el `.json`.
+
+---
+
+## 8. Exportar
+
+Pulsa **Exportar ▾** en el panel de notas (o los botones de la pestaña *Resumen*). Se exportan las notas visibles: si hay un filtro activo, solo las del filtro.
+
+| Formato | Contenido |
+| --- | --- |
+| **Informe PDF** | Portada con resumen por tipo, plano de la ruta con las notas numeradas, índice y una ficha por nota con capturas. |
+| **Word (.docx)** | El mismo informe, editable: portada, plano, índice y fichas con capturas. |
+| **Excel (.xlsx)** | Hojas *Portada*, *Plano*, *Notas* (tabla con filtro) y *Fichas* (con capturas). |
+| **CSV** | Tabla en texto (UTF-8), para Civil 3D u hojas de cálculo. |
+| **Google Earth (.kmz)** | Puntos de color por nota con sus capturas, la ruta y el eje. |
+
+Todos incluyen N°, tiempo, PK, tipo, coordenadas y UTM.
+
+### 8.1 Informe PDF, Word o Excel
+
+Al elegir PDF, Word o Excel se abre un cuadro:
+
+![Cuadro del informe en Word: título, proyecto, autor y fondo satelital](img/13-dialogo-informe.jpg)
+
+1. **Título** (por defecto, el nombre del archivo), **Proyecto / tramo** y **Elaborado por**. Se recuerdan para la próxima vez.
+2. **Fondo satelital en el plano**: necesita internet; desmárcalo si trabajas sin conexión.
+3. Pulsa **Crear PDF**, **Crear Word** o **Crear Excel**. El archivo se descarga en la carpeta de descargas del navegador.
+
+---
+
+## 9. Atajos de teclado y ratón
+
+| Tecla o gesto | Acción |
+| --- | --- |
+| **Espacio** | Reproducir / pausar |
+| **← / →** | Retroceder / avanzar 5 s |
+| **N** | Nueva nota en el momento actual |
+| **Enter** (en el editor de nota) | Guardar la nota |
+| **Mayús + Enter** | Salto de línea en la nota |
+| **Esc** | Cancelar la nota, cerrar una captura ampliada, terminar de medir o cerrar *Abrir recorrido* |
+| Arrastrar en el 360 | Mirar alrededor |
+| Rueda o pellizco en el 360 | Acercar / alejar |
+| Clic en una marca de la barra o en el tiempo de una nota | Ir a esa nota (momento y vista) |
+| Clic en la ruta del mapa | Ir a ese momento del video |
+| Doble clic en un borde de panel | Restablecer su tamaño |
+| Flechas sobre un borde de panel | Cambiar el tamaño (Mayús para pasos grandes) |
+
+Los atajos no actúan mientras escribes en un campo de texto.
+
+---
+
+## 10. Problemas frecuentes
+
+**El mapa se ve sobre fondo liso y dice «Sin conexión».**
+La imagen satelital (Esri World Imagery), las etiquetas (OpenStreetMap vía OpenFreeMap) y el relieve se descargan de internet. Sin conexión, la ruta, las notas, el eje y el PK se siguen viendo y funcionando; solo falta el fondo. En los informes, desmarca *Fondo satelital en el plano* si no tienes internet.
+
+**El panel de notas dice «sin permiso para guardar».**
+El navegador necesita tu permiso para escribir en el `.json`. Pulsa **Permitir guardar** y elige *Editar archivo* / *Permitir* en el aviso. Si lo rechazaste varias veces, revisa el icono del candado de la barra de direcciones › *Configuración del sitio* › *Edición de archivos*.
+
+**Las notas no se actualizan en el .json.**
+Comprueba que la franja muestre `guardado` con una hora reciente. Si muestra `error al guardar`, pulsa *Reintentar*; puede que el archivo se haya movido o esté abierto en otro programa. Como último recurso, *Crear archivo…* guarda las notas en un archivo nuevo.
+
+**Uso Firefox o Safari.**
+Todo funciona menos el guardado automático. Al terminar (o de vez en cuando), pulsa **Guardar archivo** (o **Guardar**, si abriste un `.json`) en el panel de notas: se descarga el `.json` actualizado. Muévelo a la carpeta del recorrido y reemplaza el anterior. Para trabajar sin preocuparte, usa Chrome o Edge.
+
+**El video 360 no se ve o se ve negro.**
+El navegador debe poder reproducir el formato (MP4 H.264 es el más seguro; algunos H.265/HEVC no se reproducen en todos los equipos). Si cargas por URL, el servidor debe permitir CORS y el enlace debe ser directo al archivo.
+
+**El punto del mapa va adelantado o atrasado respecto al video.**
+Ajusta el *Desfase* del mapa o usa *Fijar aquí* (ver 6.1). Las coordenadas y el PK de las notas se recalculan solos.
+
+**El PK sale como «PK —».**
+La posición está fuera del alcance del eje (antes del inicio o después del final de la línea). Revisa que el eje elegido sea el correcto en *Eje* y el sentido con *⇄ Sentido*.
+
+**Al abrir de nuevo el .json no aparece el mapa.**
+El `.json` guarda el desfase del GPX y los ajustes del eje, pero no los archivos. Elige también el `.gpx` y el `.kml`/`.kmz` en *Abrir recorrido*.
+
+**Perdí las notas al cerrar el navegador.**
+Si no había `.json` enlazado, las notas quedan guardadas en el navegador: abre los mismos videos y deberían aparecer. Después pulsa *Crear archivo…* para guardarlas en un `.json`.
