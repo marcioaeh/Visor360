@@ -57,6 +57,23 @@ describe('KML / KMZ', () => {
     expect(a.points[2]).toEqual({ lon: -86.991, lat: 14.009 });
   });
 
+  it('lee también las demás líneas, polígonos, puntos con nombre y colores de estilo', () => {
+    const k = `<kml><Document>
+      <Style id="rojo"><LineStyle><color>ff0000ff</color></LineStyle></Style>
+      <StyleMap id="m"><Pair><key>normal</key><styleUrl>#rojo</styleUrl></Pair></StyleMap>
+      <Placemark><name>Cuneta</name><styleUrl>#m</styleUrl><LineString><coordinates>0,0 0,0.001</coordinates></LineString></Placemark>
+      <Placemark><name>Eje</name><LineString><coordinates>0,0 0,0.01</coordinates></LineString></Placemark>
+      <Placemark><name>Lote 3</name><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 0.001,0 0.001,0.001 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+      <Placemark><name>Puente</name><Point><coordinates>0.0005,0.005</coordinates></Point></Placemark>
+    </Document></kml>`;
+    const a = parseKml(k);
+    expect(a.lines.map((l) => l.name)).toEqual(['Cuneta', 'Eje']);
+    expect(a.axisIndex).toBe(1);
+    expect(a.lines[0].color).toBe('#ff0000');
+    expect(a.polygons[0]).toMatchObject({ name: 'Lote 3' });
+    expect(a.placemarks[0]).toMatchObject({ name: 'Puente', lon: 0.0005, lat: 0.005 });
+  });
+
   it('sin líneas da un error claro', () => {
     expect(() => parseKml('<kml><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark></kml>')).toThrow(/LineString/);
   });

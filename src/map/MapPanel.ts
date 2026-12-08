@@ -60,6 +60,8 @@ export interface AxisState {
   inicio: number;
   invertido: boolean;
   intervalo: number;
+  /** Índice de la línea del KML usada como eje. */
+  linea?: number;
 }
 const INTERVALS = [10, 20, 50, 100, 200, 500, 1000];
 const DEFAULT_PREFS: Prefs = { mode: 'drone', terrain: false, zoom: 17, pitch: 62, interval: 100 };
@@ -95,8 +97,8 @@ function loadPrefs(): Prefs {
 /**
  * Mapa satelital con la ruta del .gpx, sincronizado con el video 360, en vista de dron:
  *  - la cámara va inclinada detrás de la posición actual y gira con el rumbo de la marcha;
- *  - el marcador lleva un cono hacia donde mira la vista 360
- *    (supuesto: el centro del video 360, yaw 0, mira hacia delante en el sentido de la marcha);
+ *  - un punto marca la posición (sin dirección de vista: la orientación del 360 no es fiable);
+ *  - el contenido del .kml/.kmz (líneas, polígonos y puntos con nombre) se dibuja encima;
  *  - clic en la ruta salta a ese momento; las notas aparecen como puntos amarillos.
  * Satélite, etiquetas y relieve necesitan internet; sin conexión se ve la ruta sobre fondo liso.
  */
@@ -136,6 +138,11 @@ export class MapPanel {
   private startInput: HTMLInputElement;
   private intervalSelect: HTMLSelectElement;
   private axisTicks: maplibregl.Marker[] = [];
+  private kml: KmlAxis | null = null;
+  private kmlMarkers: maplibregl.Marker[] = [];
+  private showKml = true;
+  private axisSelect: HTMLSelectElement;
+  private kmlBtn: HTMLButtonElement;
   /** Kilometraje actual, encima del mapa. */
   private pkEl: HTMLElement;
   /** Kilometraje actual para mostrar en otro sitio (lo coloca main.ts sobre el 360). */
@@ -204,8 +211,20 @@ export class MapPanel {
     const rev = this.button('⇄ Sentido', 'Invertir el sentido del kilometraje (contar desde el otro extremo del eje)', () =>
       this.setAxisOptions({ invertido: !this.axis?.reversed }),
     );
-    const removeAxis = this.button('Quitar eje', 'Quitar el eje de kilometraje', () => this.clearAxis());
-    this.axisBar.append(this.axisNameEl, startLabel, intLabel, rev, removeAxis);
+    const removeAxis = this.button('Quitar KML', 'Quitar el eje y el contenido del KML', () => this.clearAxis());
+    // Qué línea del KML es el eje (por defecto la más larga).
+    const axLabel = h('label', 'map-offset');
+    axLabel.title = 'Línea del KML que se usa como eje para el kilometraje';
+    this.axisSelect = h('select');
+    this.axisSelect.addEventListener('change', () => this.chooseAxisLine(Number(this.axisSelect.value)));
+    axLabel.append('Eje ', this.axisSelect);
+    this.kmlBtn = this.button('Ver KML', 'Mostrar u ocultar las líneas, polígonos y puntos del KML', () => {
+      this.showKml = !this.showKml;
+      this.kmlBtn.classList.toggle('is-on', this.showKml);
+      if (this.mapReady) this.drawKml();
+    });
+    this.kmlBtn.classList.add('is-on');
+    this.axisBar.append(this.axisNameEl, axLabel, startLabel, intLabel, rev, this.kmlBtn, removeAxis);
 
     this.pkEl = h('div', 'map-pk');
     this.pkEl.hidden = true;
@@ -267,10 +286,21 @@ export class MapPanel {
     const same = this.axisName === fileName && this.axis;
     const start = same ? this.axis!.start : (this.pendingAxis?.archivo === fileName ? this.pendingAxis.inicio : 0);
     const rev = same ? this.axis!.reversed : this.pendingAxis?.archivo === fileName ? this.pendingAxis.invertido : false;
-    this.axis = new Alignment(axis.points, start, rev);
+    const pendingLine = !same && this.pendingAxis?.archivo === fileName ? this.pendingAxis.linea : undefined;
+    const line = same ? this.axisLine : pendingLine !== undefined && axis.lines[pendingLine] ? pendingLine : axis.axisIndex;
+    this.kml = axis;
+    this.axisLine = line;
+    this.axis = new Alignment(axis.lines[line].points, start, rev);
     this.axisName = fileName;
-    this.axisNameEl.textContent = `Eje: ${axis.name !== fileName ? `${axis.name} (${fileName})` : fileName}`;
-    this.axisNameEl.title = `${(this.axis.length / 1000).toFixed(3)} km · ${axis.points.length} puntos`;
+    this.axisNameEl.textContent = fileName;
+    this.axisNameEl.title = `${axis.lines.length} líneas · ${axis.polygons.length} polígonos · ${axis.placemarks.length} puntos`;
+    this.axisSelect.replaceChildren();
+    axis.lines.forEach((l, i) => {
+      const o = h('option', undefined, `${l.name} · ${(l.length / 1000).toFixed(2)} km`);
+      o.value = String(i);
+      this.axisSelect.appendChild(o);
+    });
+    this.axisSelect.value = String(line);
     this.startInput.value = formatStation(start);
     this.axisBar.hidden = false;
     if (!this.track && !this.map) {
@@ -279,13 +309,92 @@ export class MapPanel {
     }
     this.setVisible(true);
     this.ensureMap();
-    if (this.mapReady) this.drawAxis();
+    if (this.mapReady) {
+      this.drawKml();
+      this.drawAxis();
+    }
     this.lastKey = '';
     this.opts.onAxisChange?.();
     this.opts.onChange?.();
   }
 
+  private axisLine = 0;
+
+  /** Usa otra línea del KML como eje (conserva inicio y sentido). */
+  chooseAxisLine(i: number, notify = true): void {
+    if (!this.kml || !this.axis || !this.kml.lines[i]) return;
+    this.axisLine = i;
+    this.axisSelect.value = String(i);
+    this.axis = new Alignment(this.kml.lines[i].points, this.axis.start, this.axis.reversed);
+    if (this.mapReady) {
+      this.drawKml();
+      this.drawAxis();
+    }
+    this.lastKey = '';
+    this.update();
+    this.opts.onAxisChange?.();
+    if (notify) this.opts.onChange?.();
+  }
+
+  /** Líneas, polígonos y puntos con nombre del KML, sobre el satélite. */
+  private drawKml(): void {
+    const map = this.map!;
+    for (const m of this.kmlMarkers) m.remove();
+    this.kmlMarkers = [];
+    const feats: object[] = [];
+    if (this.kml && this.showKml) {
+      this.kml.lines.forEach((l, i) => {
+        if (i === this.axisLine) return; // el eje se dibuja aparte
+        feats.push({
+          type: 'Feature',
+          properties: { color: l.color ?? '#ff9f43' },
+          geometry: { type: 'LineString', coordinates: l.points.map((p) => [p.lon, p.lat]) },
+        });
+      });
+      for (const pg of this.kml.polygons) {
+        feats.push({
+          type: 'Feature',
+          properties: { color: pg.color ?? '#ff9f43' },
+          geometry: { type: 'Polygon', coordinates: [pg.ring.map((p) => [p.lon, p.lat])] },
+        });
+      }
+      // Nombres: puntos del KML y, en el centro de cada línea o polígono con nombre propio.
+      const label = (name: string, at: { lon: number; lat: number }, kind: string) => {
+        if (this.kmlMarkers.length >= 400) return;
+        const el = h('div', `map-place map-place--${kind}`);
+        el.append(h('span', 'map-place__text', name));
+        this.kmlMarkers.push(new maplibregl.Marker({ element: el, anchor: kind === 'point' ? 'left' : 'center' }).setLngLat([at.lon, at.lat]).addTo(map));
+      };
+      for (const p of this.kml.placemarks) label(p.name || '•', p, 'point');
+      this.kml.lines.forEach((l, i) => {
+        if (i !== this.axisLine && l.name && !/^Línea \d+$/.test(l.name)) label(l.name, l.points[Math.floor(l.points.length / 2)], 'line');
+      });
+      for (const pg of this.kml.polygons) {
+        if (!pg.name) continue;
+        const c = pg.ring.reduce((a, p) => ({ lon: a.lon + p.lon / pg.ring.length, lat: a.lat + p.lat / pg.ring.length }), { lon: 0, lat: 0 });
+        label(pg.name, c, 'area');
+      }
+    }
+    const data = { type: 'FeatureCollection', features: feats } as never;
+    if (!map.getSource('kml')) {
+      map.addSource('kml', { type: 'geojson', data });
+      const before = map.getLayer('axis-casing') ? 'axis-casing' : map.getLayer('route-casing') ? 'route-casing' : undefined;
+      map.addLayer(
+        { id: 'kml-fill', type: 'fill', source: 'kml', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.18 } },
+        before,
+      );
+      map.addLayer(
+        { id: 'kml-lines', type: 'line', source: 'kml', paint: { 'line-color': ['get', 'color'], 'line-width': 2.5, 'line-opacity': 0.95 } },
+        before,
+      );
+    } else this.source('kml')!.setData(data);
+  }
+
   clearAxis(): void {
+    this.kml = null;
+    for (const m of this.kmlMarkers) m.remove();
+    this.kmlMarkers = [];
+    if (this.mapReady) this.source('kml')?.setData({ type: 'FeatureCollection', features: [] } as never);
     this.axis = null;
     this.axisName = '';
     this.axisBar.hidden = true;
@@ -301,7 +410,7 @@ export class MapPanel {
 
   getAxisState(): AxisState | null {
     if (!this.axis) return null;
-    return { archivo: this.axisName, inicio: this.axis.start, invertido: this.axis.reversed, intervalo: this.prefs.interval };
+    return { archivo: this.axisName, inicio: this.axis.start, invertido: this.axis.reversed, intervalo: this.prefs.interval, linea: this.axisLine };
   }
 
   /** Estado guardado en el .json: se aplica ya si el eje está cargado, o al cargarlo. */
@@ -312,9 +421,13 @@ export class MapPanel {
       inicio: typeof st.inicio === 'number' && Number.isFinite(st.inicio) ? st.inicio : 0,
       invertido: st.invertido === true,
       intervalo: INTERVALS.includes(Number(st.intervalo)) ? Number(st.intervalo) : this.prefs.interval,
+      linea: Number.isInteger(st.linea) ? st.linea : undefined,
     };
     this.pendingAxis = clean;
-    if (this.axis && (!clean.archivo || clean.archivo === this.axisName)) this.setAxisOptions(clean, false);
+    if (this.axis && (!clean.archivo || clean.archivo === this.axisName)) {
+      if (clean.linea !== undefined && clean.linea !== this.axisLine) this.chooseAxisLine(clean.linea, false);
+      this.setAxisOptions(clean, false);
+    }
     else if (INTERVALS.includes(clean.intervalo)) {
       this.prefs.interval = clean.intervalo;
       this.intervalSelect.value = String(clean.intervalo);
@@ -576,6 +689,7 @@ export class MapPanel {
     // Créditos plegados en la (i): el panel es pequeño.
     this.mapEl.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
     if (this.prefs.terrain) this.map.setTerrain({ source: 'dem', exaggeration: 1.2 });
+    if (this.kml) this.drawKml();
     if (this.axis) this.drawAxis();
     this.drawTrack();
   }
@@ -609,10 +723,8 @@ export class MapPanel {
 
     if (!this.marker) {
       const el = h('div', 'map-pos');
-      el.innerHTML = `<svg viewBox="-40 -40 80 80" width="80" height="80" aria-hidden="true">
-        <path class="map-pos__cone" d="M0 0 L-17 -34 A38 38 0 0 1 17 -34 Z"/>
-        <circle r="7" class="map-pos__dot"/></svg>`;
-      this.marker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' })
+      el.title = 'Posición en este momento del video';
+      this.marker = new maplibregl.Marker({ element: el })
         .setLngLat(coords[0])
         .addTo(map);
     }
@@ -674,7 +786,7 @@ export class MapPanel {
 
   private start(): void {
     if (!this.unsubSync) this.unsubSync = this.opts.sync.on(() => this.update());
-    // La vista 360 cambia aunque el video esté en pausa: se revisa en cada fotograma.
+    // Se revisa en cada fotograma (la cámara de dron gira suavemente aunque el video esté en pausa).
     const loop = () => {
       this.update();
       this.raf = requestAnimationFrame(loop);
@@ -695,11 +807,10 @@ export class MapPanel {
     if (map && !this.mapReady && map.isStyleLoaded()) this.onMapReady();
     if (!this.track || !this.marker || !map || !this.mapReady || this.el.hidden || !this.times.length) return;
     const t = this.time360();
-    const yaw = this.opts.viewer?.getView().yaw ?? 0;
     const mode = this.prefs.mode;
     // En modo dron la cámara gira suavemente: seguir actualizando mientras no alcance el rumbo.
     const turning = mode === 'drone' && Math.abs(angleDelta(this.camBearing, this.heading)) > 0.3;
-    const key = `${t.toFixed(2)}|${yaw.toFixed(1)}|${mode}`;
+    const key = `${t.toFixed(2)}|${mode}`;
     if (key === this.lastKey && !turning && !this.flyIn) return;
     this.lastKey = key;
 
@@ -708,12 +819,10 @@ export class MapPanel {
     const hd = headingAt(pts, this.times, t);
     if (hd !== null) this.heading = hd;
     const lngLat: [number, number] = [pos.lon, pos.lat];
-    const viewDir = this.heading + yaw;
-    this.marker.setLngLat(lngLat).setRotation(viewDir);
+    this.marker.setLngLat(lngLat);
     this.updateStation(t);
     const mEl = this.marker.getElement();
     mEl.classList.toggle('is-outside', pos.outside);
-    mEl.title = `Vista 360 hacia ${Math.round(((viewDir % 360) + 360) % 360)}° (0° = norte)`;
 
     // Tramo ya recorrido: se rehace solo al pasar de punto (las rutas pueden tener miles).
     if (pos.index !== this.doneIndex) {
