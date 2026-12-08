@@ -2,7 +2,7 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './map.css';
 import { parseGpx, pointTimes, positionAt, headingAt, timeNearest, type GpxTrack } from './gpx';
-import { buildStyle } from './style';
+import { buildStyle, LABEL_LAYERS } from './style';
 import { readAxisFile, type KmlAxis } from './kml';
 import { Alignment, formatStation, parseStation } from './chainage';
 import { noteColor } from '../notes/colors';
@@ -50,6 +50,8 @@ interface Prefs {
   terrain: boolean;
   zoom: number;
   pitch: number;
+  /** Etiquetas de calles, lugares de interés, barrios… */
+  labels: boolean;
   /** Separación de las marcas de kilometraje, en metros. */
   interval: number;
 }
@@ -64,7 +66,7 @@ export interface AxisState {
   linea?: number;
 }
 const INTERVALS = [10, 20, 50, 100, 200, 500, 1000];
-const DEFAULT_PREFS: Prefs = { mode: 'drone', terrain: false, zoom: 17, pitch: 62, interval: 100 };
+const DEFAULT_PREFS: Prefs = { mode: 'drone', terrain: false, zoom: 17, pitch: 62, labels: true, interval: 100 };
 
 const MODE_LABEL: Record<CameraMode, string> = { drone: 'Dron', top: 'Cenital', free: 'Libre' };
 const MODE_TITLE: Record<CameraMode, string> = {
@@ -114,6 +116,7 @@ export class MapPanel {
   private offsetInput: HTMLInputElement;
   private modeBtn: HTMLButtonElement;
   private terrainBtn: HTMLButtonElement;
+  private labelsBtn: HTMLButtonElement;
   private track: GpxTrack | null = null;
   private times: number[] = [];
   private gpxOffset = 0;
@@ -180,7 +183,10 @@ export class MapPanel {
     this.terrainBtn = this.button('Relieve', 'Relieve 3D del terreno (experimental; activar/desactivar)', () => this.setTerrain(!this.prefs.terrain));
     const close = this.button('×', 'Ocultar el mapa', () => this.setVisible(false));
     const axisBtn = this.button('Eje KML…', 'Cargar el eje (.kml o .kmz) para ver el kilometraje (PK)', () => void this.pickAxis());
-    bar.append(this.titleEl, offLabel, pick, this.modeBtn, this.terrainBtn, axisBtn, close);
+    this.labelsBtn = this.button('Etiquetas', 'Nombres de calles, lugares de interés, barrios, ríos y cerros (OpenStreetMap)', () =>
+      this.setLabels(!this.prefs.labels),
+    );
+    bar.append(this.titleEl, offLabel, pick, this.modeBtn, this.labelsBtn, this.terrainBtn, axisBtn, close);
 
     // Segunda fila: datos del eje de kilometraje (solo con eje cargado).
     this.axisBar = h('div', 'map-bar map-axis-bar');
@@ -587,6 +593,20 @@ export class MapPanel {
     this.lastKey = '';
   }
 
+  /** Muestra u oculta las etiquetas (calles, lugares de interés, poblados…). */
+  setLabels(on: boolean): void {
+    this.prefs.labels = on;
+    this.savePrefs();
+    this.refreshButtons();
+    if (this.mapReady) this.applyLabels();
+  }
+
+  private applyLabels(): void {
+    const map = this.map!;
+    const v = this.prefs.labels ? 'visible' : 'none';
+    for (const id of LABEL_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
+  }
+
   setTerrain(on: boolean): void {
     this.prefs.terrain = on;
     this.savePrefs();
@@ -607,6 +627,7 @@ export class MapPanel {
     this.modeBtn.textContent = `Vista: ${MODE_LABEL[this.prefs.mode]}`;
     this.modeBtn.title = `${MODE_TITLE[this.prefs.mode]} · clic para cambiar`;
     this.terrainBtn.classList.toggle('is-on', this.prefs.terrain);
+    this.labelsBtn.classList.toggle('is-on', this.prefs.labels);
   }
 
   /** Segundo actual del video 360 (tiempo del control único menos el desfase de videos). */
@@ -689,6 +710,7 @@ export class MapPanel {
     // Créditos plegados en la (i): el panel es pequeño.
     this.mapEl.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
     if (this.prefs.terrain) this.map.setTerrain({ source: 'dem', exaggeration: 1.2 });
+    this.applyLabels();
     if (this.kml) this.drawKml();
     if (this.axis) this.drawAxis();
     this.drawTrack();
