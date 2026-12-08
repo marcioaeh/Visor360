@@ -5,6 +5,8 @@ import type { FileHandle } from '../notes/NotesFile';
 export interface StartScreenDeps {
   /** Carga un video local (SourcePanel.loadFile). */
   loadVideo(kind: '360' | 'flat', file: File): void;
+  /** Con o sin video convencional (sin él, solo el 360). */
+  setFlat?(present: boolean): void;
   /** Recalcula a qué recorrido pertenecen las notas tras cambiar los videos. */
   rekeyNotes(): void;
   /** Archivo de notas (NotesFileLink). */
@@ -68,7 +70,7 @@ export class StartScreen {
 
     const title = h('h2', 'start-title', 'Abrir recorrido');
     title.id = 'start-title';
-    const intro = h('p', 'start-intro', 'Elige los dos videos y, si ya tienes notas de este recorrido, su archivo .json.');
+    const intro = h('p', 'start-intro', 'Elige el video 360 y, si quieres, el video convencional, las notas (.json) y la ruta GPS (.gpx).');
 
     this.rows = {
       v360: this.row('1', 'Video 360°', 'Elegir video 360…', async () => {
@@ -76,7 +78,7 @@ export class StartScreen {
         if (f) this.v360 = f;
         this.refresh();
       }),
-      flat: this.row('2', 'Video convencional', 'Elegir video…', async () => {
+      flat: this.row('2', 'Video convencional · opcional', 'Elegir video…', async () => {
         const f = await pickVideo();
         if (f) this.flat = f;
         this.refresh();
@@ -107,7 +109,7 @@ export class StartScreen {
     this.startBtn.addEventListener('click', () => void this.start());
     actions.appendChild(this.startBtn);
 
-    const tip = h('p', 'start-tip', 'Consejo: guarda este archivo .html, los videos y el .json de notas en la misma carpeta.');
+    const tip = h('p', 'start-tip', 'Consejo: guarda este archivo .html, los videos, el .gpx y el .json de notas en la misma carpeta.');
     card.append(close, title, intro, this.rows.v360, this.rows.flat, this.rows.notes, this.rows.gpx, this.msg, actions, tip);
     this.el.appendChild(card);
     this.el.addEventListener('keydown', (e) => {
@@ -148,7 +150,7 @@ export class StartScreen {
       row.classList.toggle('is-done', ok);
     };
     setFile(this.rows.v360, this.v360 ? this.v360.name : 'Sin elegir', !!this.v360);
-    setFile(this.rows.flat, this.flat ? this.flat.name : 'Sin elegir', !!this.flat);
+    setFile(this.rows.flat, this.flat ? this.flat.name : 'Ninguno: solo el 360', !!this.flat);
     setFile(
       this.rows.notes,
       this.notes
@@ -159,14 +161,15 @@ export class StartScreen {
       !!this.notes,
     );
     setFile(this.rows.gpx, this.gpx ? this.gpx.name : 'Ninguna: sin mapa', !!this.gpx);
-    this.startBtn.disabled = !(this.v360 && this.flat);
+    this.startBtn.disabled = !this.v360;
     this.msg.textContent = '';
   }
 
   private async start(): Promise<void> {
-    if (!this.v360 || !this.flat) return;
+    if (!this.v360) return;
     this.deps.loadVideo('360', this.v360);
-    this.deps.loadVideo('flat', this.flat);
+    if (this.flat) this.deps.loadVideo('flat', this.flat);
+    this.deps.setFlat?.(!!this.flat);
     this.deps.rekeyNotes();
     try {
       // El GPX va antes que las notas: el .json guarda el desfase de la ruta.

@@ -216,6 +216,21 @@ export class SourcePanel {
     this.assign(slot, check.url, shortName(check.url), true, check.warning);
   }
 
+  /** Quita el video de una casilla (p. ej. recorrido sin video convencional). */
+  clear(kind: SlotKind): void {
+    const slot = this.slots[kind];
+    this.releaseObjectUrl(slot);
+    slot.remoteUrl = null;
+    slot.urlInput.value = '';
+    delete slot.video.dataset.name;
+    delete slot.status.dataset.name;
+    slot.video.pause();
+    slot.video.removeAttribute('src');
+    slot.video.load();
+    this.setStatus(slot, 'Sin video', 'ok');
+    this.updateAddressBar();
+  }
+
   destroy(): void {
     for (const slot of Object.values(this.slots)) this.releaseObjectUrl(slot);
     this.root.remove();

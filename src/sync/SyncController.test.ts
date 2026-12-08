@@ -66,6 +66,24 @@ beforeEach(() => {
 });
 
 describe('SyncController', () => {
+  it('con un solo video: él marca el tiempo y el desfase no se aplica', async () => {
+    sync = make({ offsetSec: 5 });
+    sync.attachSolo(slave);
+    expect(sync.isSolo).toBe(true);
+    expect(sync.getOffset()).toBe(0);
+    sync.play();
+    await Promise.resolve();
+    expect(slave.paused).toBe(false);
+    expect(master.paused).toBe(true);
+    run(1);
+    expect(sync.currentTime).toBeCloseTo(1, 1);
+    sync.seek(30);
+    expect(slave.currentTime).toBe(30);
+    sync.attach(master, slave);
+    expect(sync.isSolo).toBe(false);
+    expect(sync.getOffset()).toBe(5);
+  });
+
   it('play y pause actúan sobre ambos videos', () => {
     sync.play();
     expect(sync.state).toBe('playing');

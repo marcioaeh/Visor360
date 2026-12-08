@@ -85,6 +85,8 @@ export class SyncController {
   private listeners = new Set<Listener>();
   private boundHandler = (e: Event) => this.onMediaEvent(e);
   private lastDrift = 0;
+  /** Sin segundo video: un solo video marca el tiempo y el desfase no se aplica. */
+  private solo = false;
   /** Histéresis: una vez corrigiendo, seguir hasta bajar a tolerance/4. */
   private correcting = false;
 
@@ -111,6 +113,7 @@ export class SyncController {
 
   attach(master: MediaLike, slave: MediaLike): void {
     this.detach();
+    this.solo = false;
     this.master = master;
     this.slave = slave;
     for (const ev of MEDIA_EVENTS) {
@@ -121,6 +124,20 @@ export class SyncController {
     this.setState(this.wantsPlay ? 'buffering' : 'paused');
     this.alignSlave(true);
     this.startLoop();
+  }
+
+  /**
+   * Un solo video (p. ej. solo el 360): él marca el tiempo y el desfase deja de aplicarse
+   * (getOffset() devuelve 0 mientras tanto; el valor guardado vuelve con attach()).
+   */
+  attachSolo(media: MediaLike): void {
+    this.attach(media, new NullMedia());
+    this.solo = true;
+    this.emit();
+  }
+
+  get isSolo(): boolean {
+    return this.solo;
   }
 
   detach(): void {
@@ -162,7 +179,7 @@ export class SyncController {
   }
 
   getOffset(): number {
-    return this.offset;
+    return this.solo ? 0 : this.offset;
   }
 
   setOffset(seconds: number): void {
@@ -258,6 +275,7 @@ export class SyncController {
   }
 
   private slaveInRange(): boolean {
+    if (this.solo) return false;
     const t = this.slaveTarget();
     return t >= 0 && t < this.slaveDuration() - EPS;
   }
@@ -270,7 +288,7 @@ export class SyncController {
   private alignSlave(force: boolean): void {
     const m = this.master;
     const s = this.slave;
-    if (!m || !s) return;
+    if (!m || !s || this.solo) return;
     const sd = this.slaveDuration();
     const target = Math.min(Math.max(this.slaveTarget(), 0), Number.isFinite(sd) ? sd : Infinity);
     if (force || Math.abs(s.currentTime - target) > this.opts.toleranceSec) {
@@ -442,4 +460,17 @@ export class SyncController {
     if (this.loopId !== null) this.opts.cancel(this.loopId);
     this.loopId = null;
   }
+}
+
+/** Video vacío que ocupa el lugar del esclavo en modo de un solo video. */
+class NullMedia extends EventTarget implements MediaLike {
+  currentTime = 0;
+  readonly duration = NaN;
+  readonly paused = true;
+  readonly seeking = false;
+  readonly ended = false;
+  readonly readyState = 4;
+  playbackRate = 1;
+  play(): void {}
+  pause(): void {}
 }
