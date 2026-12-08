@@ -16,8 +16,8 @@ export default defineConfig(({ mode }) => {
     // Rutas relativas para poder servir dist/ desde cualquier subcarpeta (p. ej. GitHub Pages).
     base: './',
     build: {
-      // Three.js ocupa ~500 kB minificado; es esperado.
-      chunkSizeWarningLimit: 800,
+      // Three.js y MapLibre ocupan ~1.3 MB minificados; es esperado.
+      chunkSizeWarningLimit: 1500,
     },
   };
 });

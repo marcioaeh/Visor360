@@ -9,7 +9,8 @@ App web que reproduce un video 360 y un video convencional a la vez, sincronizad
 3. En *Abrir recorrido* elige el video 360, el convencional y, si ya existe, el `.json` de notas.
    Si no eliges ninguno, al pulsar *Empezar* se crea uno nuevo y las notas se guardan solas en él.
 4. Ajusta el desfase en *Cargar videos* (se guarda también en el `.json`).
-5. Para Word: botón **Word** en el panel de notas (o *Exportar a Word* en *Resumen*). Descarga un `.docx` con tiempo, texto y vista de cada nota.
+5. Opcional: elige también un **`.gpx`** de la ruta del video 360 y verás un mapa satelital en vista de dron sincronizado (ver *Mapa de la ruta*).
+6. Para Word: botón **Word** en el panel de notas (o *Exportar a Word* en *Resumen*). Descarga un `.docx` con tiempo, texto y vista de cada nota.
 
 En Firefox y Safari funciona todo salvo el guardado automático: las notas se guardan con *Guardar archivo*, que descarga el `.json`.
 
@@ -37,6 +38,7 @@ En el visor 360 se mira alrededor arrastrando con el ratón o el dedo; la rueda 
 | `src/loader/` | Cargar videos locales o por URL y ajustar el desfase. |
 | `src/notes/` | Notas: línea de tiempo, resumen, archivo `.json` y exportación a Word (`docx.ts`). |
 | `src/start/` | Pantalla inicial *Abrir recorrido*. |
+| `src/map/` | Mapa de la ruta `.gpx` (MapLibre): lectura del GPX, posición, rumbo y cámara de dron sincronizados con el 360. |
 | `public/media/` | Videos de ejemplo generados con ffmpeg (12 s, con contador de tiempo en ambos). |
 
 ### Contrato para otros módulos
@@ -58,3 +60,13 @@ Pulsa **Cargar videos** en la cabecera:
 - **URL**: pega el enlace directo al archivo (`.mp4`, `.webm`). Los enlaces de YouTube, Vimeo o Google Drive son páginas, no archivos, y no funcionan. Para el 360 el servidor debe permitir CORS, porque el video se dibuja con WebGL.
 - **Desfase inicial** (segundos, admite `1:02.5`): `convencional = 360 + desfase`. Positivo si el convencional empezó a grabar antes. Ajusta con el deslizador, los botones (±1 s, ±0.1 s, ±1 fotograma) o con *Usar posición actual*: pon los dos videos en el mismo instante (por ejemplo una palmada) y pulsa.
 - **Compartir**: la barra de direcciones guarda `?v360=…&video=…&offset=…` (solo URLs, no archivos locales). *Copiar enlace* la copia.
+
+## Mapa de la ruta (.gpx)
+
+En *Abrir recorrido* elige un `.gpx` (opcional). Aparece un mapa sobre el visor 360 (esquina inferior izquierda; ⤢ lo agranda):
+
+- **Vista de dron**: cámara inclinada detrás de la posición, girando con el rumbo de la marcha, sobre imagen satelital con calles y nombres y relieve 3D. *Vista* cambia entre Dron, Cenital (norte arriba) y Libre; arrastrar el mapa pasa a Libre. Rueda e inclinación se recuerdan.
+- El **marcador** sigue el tiempo del video 360; su **cono** apunta hacia donde mira la vista 360 (se supone que el centro del video 360 mira hacia delante en la marcha). En amarillo, el tramo ya recorrido.
+- **Clic en la ruta** salta a ese momento. Las **notas** aparecen como puntos amarillos: clic para ir a la nota.
+- **Alinear tiempos**: si los puntos traen hora, el primero es el segundo 0 del video 360; si no, se reparten por igual a lo largo del video. Corrige con **Desfase** (s) o con **Fijar aquí**: pausa en un momento reconocible, pulsa y haz clic en el punto de la ruta donde estaba la cámara. El desfase se guarda en el `.json` de notas.
+- Satélite y etiquetas (Esri World Imagery) y relieve (Terrain Tiles de Mapzen/AWS) necesitan **internet** y no piden clave. Sin conexión se ve la ruta sobre fondo liso.

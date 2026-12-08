@@ -1,0 +1,112 @@
+/* Mapa de la ruta GPX, superpuesto en la esquina inferior izquierda del visor 360. */
+.map-panel {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 3;
+  width: min(440px, 45%);
+  height: min(340px, 50%);
+  min-width: 200px;
+  min-height: 160px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  border: 1px solid var(--border, #30363d);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #1c2128;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.5);
+}
+.map-panel[hidden] { display: none; }
+.map-panel.is-large { width: calc(100% - 16px); height: calc(100% - 16px); }
+.map-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  font-size: 0.75rem;
+  background: var(--panel, #161b22);
+  border-bottom: 1px solid var(--border, #30363d);
+  flex-wrap: wrap;
+}
+.map-title {
+  flex: 1;
+  min-width: 60px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.map-offset { display: inline-flex; align-items: center; gap: 3px; color: var(--muted, #8b949e); white-space: nowrap; }
+.map-offset input {
+  width: 64px;
+  padding: 2px 4px;
+  font: inherit;
+  color: var(--text, #e6edf3);
+  background: var(--bg, #0d1117);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 4px;
+}
+.map-btn, .map-reopen {
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--text, #e6edf3);
+  background: transparent;
+  border: 1px solid var(--border, #30363d);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.map-btn:hover, .map-reopen:hover { background: rgb(255 255 255 / 0.08); }
+.map-btn.is-on { border-color: #f2b705; color: #f2b705; }
+.map-panel.is-picking .map-btn--pick { background: #f2b705; color: #0d1117; }
+.map-panel.is-picking .map-canvas .maplibregl-canvas { cursor: crosshair; }
+.map-canvas { min-height: 0; background: #2d333b; }
+.map-canvas { position: relative; }
+.map-canvas .maplibregl-ctrl-attrib { font-size: 0.65rem; }
+.map-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 36px;
+  translate: -50% 0;
+  z-index: 1000;
+  max-width: calc(100% - 16px);
+  padding: 4px 8px;
+  font-size: 0.7rem;
+  text-align: center;
+  color: #e6edf3;
+  background: rgb(0 0 0 / 0.75);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.map-notice[hidden] { display: none; }
+.map-reopen {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 3;
+  font-size: 0.75rem;
+  background: rgb(0 0 0 / 0.6);
+}
+.map-reopen[hidden] { display: none; }
+
+/* Marcador de posición: punto + cono hacia donde mira la vista 360 (lo gira MapLibre). */
+.map-pos { width: 80px; height: 80px; pointer-events: none; }
+.map-pos svg { display: block; overflow: visible; }
+.map-pos__cone { fill: rgb(242 183 5 / 0.45); stroke: #f2b705; stroke-width: 1.5; }
+.map-pos__dot { fill: #f2b705; stroke: #0d1117; stroke-width: 2.5; }
+.map-pos.is-outside { opacity: 0.4; }
+
+/* Notas del recorrido sobre el mapa. */
+.map-note {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 2px solid #0d1117;
+  border-radius: 50%;
+  background: #f2b705;
+  cursor: pointer;
+}
+.map-note:hover, .map-note:focus-visible { transform: scale(1.4); outline: none; }
+
+@media (max-width: 800px), (orientation: portrait) {
+  .map-panel { width: calc(100% - 16px); height: 55%; }
+}
