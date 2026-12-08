@@ -6,7 +6,8 @@ App web que reproduce un video 360 y un video convencional a la vez, sincronizad
 
 1. Descarga **`visor360.html`** de la [última versión](https://github.com/marcioaeh/Visor360/releases/latest).
 2. Guárdalo en la carpeta de tus videos y ábrelo con doble clic (mejor en **Chrome o Edge**).
-3. En *Abrir recorrido* elige el video 360, el convencional y, si ya existe, el `.json` de notas.
+3. En *Abrir recorrido* elige el video 360 y, si quieres, el video convencional y el `.json` de notas.
+   Sin video convencional, el 360 marca el tiempo y lleva el sonido, y a la derecha quedan las notas (arriba) y el mapa (abajo).
    Si no eliges ninguno, al pulsar *Empezar* se crea uno nuevo y las notas se guardan solas en él.
 4. Ajusta el desfase en *Cargar videos* (se guarda también en el `.json`).
 5. Opcional: elige también un **`.gpx`** de la ruta del video 360 y verás un mapa satelital en vista de dron sincronizado (ver *Mapa de la ruta*).

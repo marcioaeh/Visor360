@@ -63,6 +63,21 @@ html, body { margin: 0; height: 100%; }
 }
 .splitter-m { display: none; }
 .layout.has-map .splitter-m { display: block; }
+/* Sin video convencional: notas a la derecha (y, con ruta, el mapa debajo). */
+.layout.no-flat .pane-flat, .layout.no-flat .splitter-h { display: none; }
+.layout.no-flat {
+  grid-template-areas:
+    'v360 vsplit notes'
+    'v360 vsplit notes'
+    'v360 vsplit notes';
+}
+.layout.no-flat.has-map {
+  grid-template-rows: var(--split-rows-solo, minmax(0, 45fr) var(--gap) minmax(0, 55fr));
+  grid-template-areas:
+    'v360 vsplit notes'
+    'v360 vsplit msplit'
+    'v360 vsplit map';
+}
 #notes-slot { grid-area: notes; min-height: 0; min-width: 0; }
 #notes-slot:empty { display: none; }
 .layout:has(#notes-slot:empty) {
@@ -109,6 +124,14 @@ body.is-resizing-y, body.is-resizing-y * { cursor: row-resize !important; user-s
   .layout.has-map {
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
     grid-template-areas: 'v360' 'flat' 'map' 'notes';
+  }
+  .layout.no-flat {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: 'v360' 'notes';
+  }
+  .layout.no-flat.has-map {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: 'v360' 'map' 'notes';
   }
   .splitter, .layout.has-map .splitter-m { display: none; }
 }

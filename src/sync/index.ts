@@ -23,7 +23,13 @@ export function setupSync(
   videoFlat: HTMLVideoElement,
   barParent: HTMLElement,
   options: SyncOptions = {},
-): { sync: SyncController; controlBar: ControlBar; destroy: () => void } {
+): {
+  sync: SyncController;
+  controlBar: ControlBar;
+  /** Con o sin video convencional. Sin él, el 360 marca el tiempo y lleva el audio. */
+  setFlatVideo: (present: boolean) => void;
+  destroy: () => void;
+} {
   // Los controles nativos competirían con el control único.
   for (const v of [video360, videoFlat]) {
     v.controls = false;
@@ -45,9 +51,24 @@ export function setupSync(
 
   window.visor = { ...(window.visor ?? {}), sync, controlBar };
 
+  const setFlatVideo = (present: boolean) => {
+    if (present === !sync.isSolo) return;
+    sync.pause();
+    if (present) {
+      video360.muted = true;
+      videoFlat.muted = false;
+      sync.attach(videoFlat, video360);
+    } else {
+      videoFlat.pause();
+      video360.muted = false;
+      sync.attachSolo(video360);
+    }
+  };
+
   return {
     sync,
     controlBar,
+    setFlatVideo,
     destroy() {
       window.removeEventListener('visor:offset', onOffset);
       controlBar.destroy();

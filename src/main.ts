@@ -17,7 +17,7 @@ const splitters = new Splitters(stage.pane360.parentElement!, stage.notesSlot, s
 // Control único: play/pausa/posición para ambos videos, sincronizados.
 // El convencional es el reloj maestro (y lleva el audio); el 360 se corrige contra él.
 // setupSync publica window.visor.sync y window.visor.controlBar, que usan las notas.
-const { sync, controlBar } = setupSync(stage.video360, stage.videoFlat, stage.controlsSlot);
+const { sync, controlBar, setFlatVideo } = setupSync(stage.video360, stage.videoFlat, stage.controlsSlot);
 
 // Panel para abrir archivos locales o URLs y ajustar el desfase inicial.
 // Se crea después de la sincronización para que el desfase de la URL (?offset=) llegue a sync.
@@ -68,9 +68,20 @@ window.addEventListener('visor:offset', (e) => {
   }
 });
 
+// El video convencional es opcional: sin él, el 360 marca el tiempo, lleva el audio
+// y la columna derecha queda para las notas (y el mapa).
+const setFlat = (present: boolean) => {
+  if (!present && stage.videoFlat.getAttribute('src')) sources.clear('flat');
+  setFlatVideo(present);
+  splitters.setFlat(present);
+};
+// Si se carga un convencional desde «Cargar videos», vuelve su panel.
+stage.videoFlat.addEventListener('loadedmetadata', () => setFlat(true));
+
 // Pantalla inicial: elegir los dos videos y el .json de notas (o crear uno nuevo).
 const start = new StartScreen({
   loadVideo: (kind, file) => sources.loadFile(kind, file),
+  setFlat,
   rekeyNotes: () => notes.rekey(),
   notesFile: notes.file,
   loadGpx: async (file) => (file ? map.loadFile(file) : map.clear()),
@@ -87,8 +98,9 @@ stage.sourcesSlot.before(map.reopenBtn);
 // Se muestra al arrancar salvo que la dirección ya traiga los videos (?v360=…&video=…).
 const params = new URLSearchParams(location.search);
 if (!params.get('v360') && !params.get('video')) start.show();
+else if (!params.get('video')) setFlat(false);
 
 // Expuesto para depurar desde la consola del navegador.
-window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start, splitters, map });
+window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start, splitters, map, setFlat });
 
 export { stage, viewer, sync, controlBar, sources, notes, start, splitters, map };

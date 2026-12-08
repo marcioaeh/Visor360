@@ -16,11 +16,13 @@ export interface SplitSizes {
   top: number;
   /** Con mapa: alto del mapa, en % de la columna derecha (el video convencional ocupa el resto). */
   map: number;
+  /** Con mapa y sin video convencional: alto del mapa, en % de la columna derecha (notas el resto). */
+  solo: number;
 }
 
-export const DEFAULT_SIZES: SplitSizes = { x: 60, y: 50, top: 30, map: 38 };
+export const DEFAULT_SIZES: SplitSizes = { x: 60, y: 50, top: 30, map: 38, solo: 55 };
 const KEY = 'visor360.layout';
-const LIMITS = { x: [20, 85], y: [12, 88], top: [10, 70], map: [12, 75] } as const;
+const LIMITS = { x: [20, 85], y: [12, 88], top: [10, 70], map: [12, 75], solo: [12, 88] } as const;
 /** Con mapa, el video convencional conserva al menos este % de la columna. */
 const MIN_FLAT = 12;
 
@@ -32,6 +34,7 @@ export function clampSizes(s: Partial<SplitSizes>): SplitSizes {
     y: c(s.y, LIMITS.y, DEFAULT_SIZES.y),
     top: c(s.top, LIMITS.top, DEFAULT_SIZES.top),
     map: c(s.map, LIMITS.map, DEFAULT_SIZES.map),
+    solo: c(s.solo, LIMITS.solo, DEFAULT_SIZES.solo),
   };
   if (out.top + out.map > 100 - MIN_FLAT) out.map = Math.max(LIMITS.map[0], 100 - MIN_FLAT - out.top);
   if (out.top + out.map > 100 - MIN_FLAT) out.top = 100 - MIN_FLAT - out.map;
@@ -39,12 +42,13 @@ export function clampSizes(s: Partial<SplitSizes>): SplitSizes {
 }
 
 /** Valores de grid-template para unos tamaños (fr para que el hueco del divisor no desborde). */
-export function gridTemplates(s: SplitSizes): { cols: string; rows: string; rowsMap: string } {
+export function gridTemplates(s: SplitSizes): { cols: string; rows: string; rowsMap: string; rowsSolo: string } {
   const f = (n: number) => +n.toFixed(3);
   return {
     cols: `minmax(0, ${f(s.x)}fr) var(--gap) minmax(0, ${f(100 - s.x)}fr)`,
     rows: `minmax(0, ${f(s.y)}fr) var(--gap) minmax(0, ${f(100 - s.y)}fr)`,
     rowsMap: `minmax(0, ${f(s.top)}fr) var(--gap) minmax(0, ${f(100 - s.top - s.map)}fr) var(--gap) minmax(0, ${f(s.map)}fr)`,
+    rowsSolo: `minmax(0, ${f(100 - s.solo)}fr) var(--gap) minmax(0, ${f(s.solo)}fr)`,
   };
 }
 
@@ -63,6 +67,7 @@ export class Splitters {
   readonly horizontalMap: HTMLDivElement;
   private sizes: SplitSizes;
   private mapPane: HTMLElement | null = null;
+  private flat = true;
 
   constructor(
     private layout: HTMLElement,
@@ -102,6 +107,13 @@ export class Splitters {
     this.apply();
   }
 
+  /** Con o sin video convencional en la columna derecha. */
+  setFlat(present: boolean): void {
+    this.flat = present;
+    this.layout.classList.toggle('no-flat', !present);
+    this.apply();
+  }
+
   get hasMap(): boolean {
     return !!this.mapPane;
   }
@@ -115,14 +127,17 @@ export class Splitters {
     this.layout.style.setProperty('--split-cols', t.cols);
     this.layout.style.setProperty('--split-rows', t.rows);
     this.layout.style.setProperty('--split-rows-map', t.rowsMap);
+    this.layout.style.setProperty('--split-rows-solo', t.rowsSolo);
     this.vertical.setAttribute('aria-valuenow', String(Math.round(this.sizes.x)));
     this.horizontal.setAttribute('aria-valuenow', String(Math.round(this.mapPane ? this.sizes.top : this.sizes.y)));
-    this.horizontalMap.setAttribute('aria-valuenow', String(Math.round(100 - this.sizes.map)));
+    this.horizontalMap.setAttribute('aria-valuenow', String(Math.round(100 - (this.flat ? this.sizes.map : this.sizes.solo))));
   }
 
   /** Qué tamaño mueve cada divisor. */
   private axisOf(dir: 'v' | 'h' | 'm'): keyof SplitSizes {
-    return dir === 'v' ? 'x' : dir === 'm' ? 'map' : this.mapPane ? 'top' : 'y';
+    if (dir === 'v') return 'x';
+    if (dir === 'm') return this.flat ? 'map' : 'solo';
+    return this.mapPane ? 'top' : 'y';
   }
 
   /** Nuevo valor del tamaño a partir de la posición (en %) del divisor. */
