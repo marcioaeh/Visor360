@@ -1,3 +1,6 @@
+import APP_ICON_RAW from './assets/icon.svg?raw';
+/** Ícono de la app (también es el favicon), en línea para que funcione desde file://. */
+const APP_ICON = APP_ICON_RAW.replace('<svg ', '<svg class="app-icon" aria-hidden="true" ');
 /**
  * Estructura de la página y punto de acceso compartido.
  *
@@ -48,7 +51,7 @@ function createVideo(src: string, label: string): HTMLVideoElement {
 export function createStage(root: HTMLElement): Stage {
   root.innerHTML = `
     <header class="topbar">
-      <h1>Visor 360</h1>
+      <h1>${APP_ICON}Visor 360</h1>
       <div class="slot" id="sources-slot"></div>
     </header>
     <main class="layout">
