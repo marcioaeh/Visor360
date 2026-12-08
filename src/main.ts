@@ -1,9 +1,10 @@
 import './style.css';
-import { createStage } from './stage';
+import { createStage, HAS_SAMPLES } from './stage';
 import { Viewer360 } from './viewer360/Viewer360';
 import { setupSync } from './sync';
 import { SourcePanel } from './loader/SourcePanel';
 import { attachNotes } from './notes/attach';
+import { StartScreen } from './start/StartScreen';
 
 const stage = createStage(document.querySelector<HTMLElement>('#app')!);
 const viewer = new Viewer360(stage.pane360, stage.video360);
@@ -26,7 +27,41 @@ const sources = new SourcePanel({
 // Saltan con sync.seek (traduciendo el desfase) y pintan sus marcadores en la barra de control.
 const notes = attachNotes({ slot: stage.notesSlot, media: stage.video360, other: stage.videoFlat, viewer });
 
-// Expuesto para depurar desde la consola del navegador.
-window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes });
+// El desfase viaja dentro del .json de notas: al abrirlo se recupera y al cambiarlo se guarda.
+notes.file.setExtras({
+  get: () => ({ desfase: sources.getOffset() }),
+  apply: (data) => {
+    if (typeof data.desfase === 'number' && Number.isFinite(data.desfase)) sources.setOffset(data.desfase);
+  },
+});
+let lastOffset = sources.getOffset();
+window.addEventListener('visor:offset', (e) => {
+  const s = (e as CustomEvent<{ seconds: number }>).detail.seconds;
+  if (s !== lastOffset) {
+    lastOffset = s;
+    notes.file.touch();
+  }
+});
 
-export { stage, viewer, sync, controlBar, sources, notes };
+// Pantalla inicial: elegir los dos videos y el .json de notas (o crear uno nuevo).
+const start = new StartScreen({
+  loadVideo: (kind, file) => sources.loadFile(kind, file),
+  rekeyNotes: () => notes.rekey(),
+  notesFile: notes.file,
+  dismissLabel: HAS_SAMPLES ? 'Ver ejemplo' : undefined,
+});
+document.body.appendChild(start.el);
+const openTrip = document.createElement('button');
+openTrip.type = 'button';
+openTrip.className = 'open-trip';
+openTrip.textContent = 'Abrir recorrido…';
+openTrip.addEventListener('click', () => start.show());
+stage.sourcesSlot.before(openTrip);
+// Se muestra al arrancar salvo que la dirección ya traiga los videos (?v360=…&video=…).
+const params = new URLSearchParams(location.search);
+if (!params.get('v360') && !params.get('video')) start.show();
+
+// Expuesto para depurar desde la consola del navegador.
+window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start });
+
+export { stage, viewer, sync, controlBar, sources, notes, start };

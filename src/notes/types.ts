@@ -27,4 +27,6 @@ export interface NotesHost {
   setView?: (v: ViewDirection) => void;
   /** Capa sobre la barra de progreso de los controles, para poner marcadores encima. */
   markersEl?: HTMLElement | null;
+  /** Líneas de contexto para la cabecera del documento exportado (videos, desfase…). */
+  exportDetails?: () => string[];
 }

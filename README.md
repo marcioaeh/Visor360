@@ -1,14 +1,27 @@
 # Visor 360
 
-App web que reproduce un video 360 y un video convencional a la vez, uno al lado del otro.
+App web que reproduce un video 360 y un video convencional a la vez, sincronizados, con notas del recorrido.
 
-## Uso
+## Usarla sin instalar nada
+
+1. Descarga **`visor360.html`** de la [última versión](https://github.com/marcioaeh/Visor360/releases/latest).
+2. Guárdalo en la carpeta de tus videos y ábrelo con doble clic (mejor en **Chrome o Edge**).
+3. En *Abrir recorrido* elige el video 360, el convencional y, si ya existe, el `.json` de notas.
+   Si no eliges ninguno, al pulsar *Empezar* se crea uno nuevo y las notas se guardan solas en él.
+4. Ajusta el desfase en *Cargar videos* (se guarda también en el `.json`).
+5. Para Word: botón **Word** en el panel de notas (o *Exportar a Word* en *Resumen*). Descarga un `.docx` con tiempo, texto y vista de cada nota.
+
+En Firefox y Safari funciona todo salvo el guardado automático: las notas se guardan con *Guardar archivo*, que descarga el `.json`.
+
+## Desarrollo
 
 ```bash
 npm install
 npm run dev       # servidor de desarrollo en http://localhost:5173
 npm run build     # comprobación de tipos + build de producción en dist/
 npm run preview   # sirve dist/
+npm run build:html  # un único dist-html/visor360.html autocontenido (sin videos de ejemplo)
+npm test
 ```
 
 En el visor 360 se mira alrededor arrastrando con el ratón o el dedo; la rueda o el pellizco hacen zoom.
@@ -19,7 +32,11 @@ En el visor 360 se mira alrededor arrastrando con el ratón o el dedo; la rueda 
 | --- | --- |
 | `src/stage.ts` | Crea la página (dos paneles + huecos para otros módulos) y expone `getStage()` con los dos `<video>` y los contenedores. |
 | `src/viewer360/Viewer360.ts` | Visor Three.js: video equirectangular en el interior de una esfera, cámara con arrastre, rueda y pellizco. `getView()` / `setView({ yaw, pitch, fov })`. |
-| `src/main.ts` | Arranque. Incluye un botón provisional "Reproducir ambos" (sin sincronizar). |
+| `src/main.ts` | Arranque: sincronización, carga de videos, notas y pantalla inicial. |
+| `src/sync/` | Control único y reloj maestro (convencional); el 360 se corrige contra él. |
+| `src/loader/` | Cargar videos locales o por URL y ajustar el desfase. |
+| `src/notes/` | Notas: línea de tiempo, resumen, archivo `.json` y exportación a Word (`docx.ts`). |
+| `src/start/` | Pantalla inicial *Abrir recorrido*. |
 | `public/media/` | Videos de ejemplo generados con ffmpeg (12 s, con contador de tiempo en ambos). |
 
 ### Contrato para otros módulos

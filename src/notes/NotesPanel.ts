@@ -2,6 +2,7 @@ import type { NotesStore } from './NotesStore';
 import type { FileStatus, NotesFileLink } from './NotesFile';
 import type { Note, NotesHost, ViewDirection } from './types';
 import { firstLine, formatTime, parseTime, toMarkdown } from './format';
+import { notesToDocx } from './docx';
 
 type Tab = 'timeline' | 'summary';
 
@@ -12,8 +13,8 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: s
   return el;
 }
 
-function download(name: string, content: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type }));
+function download(name: string, content: string | Blob, type: string): void {
+  const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], { type }));
   const a = h('a');
   a.href = url;
   a.download = name;
@@ -77,7 +78,10 @@ export class NotesPanel {
       this.unsubFile = file.subscribe((st) => this.renderFile(fileBar, st));
     }
 
-    this.unsub = store.subscribe(() => this.render());
+    this.unsub = store.subscribe(() => {
+      this.render();
+      if (file) this.renderFile(fileBar, file.getStatus());
+    });
     host.media.addEventListener('timeupdate', this.onTime);
     host.media.addEventListener('seeked', this.onTime);
     document.addEventListener('keydown', this.onKey);
@@ -276,8 +280,18 @@ export class NotesPanel {
     };
     const none = notes.length === 0;
     btn('Copiar texto', () => void navigator.clipboard?.writeText(toMarkdown([...notes])), none);
+    btn('Exportar a Word', () => this.exportWord(), none);
     btn('Descargar .md', () => download(`notas-${this.store.getKey()}.md`, toMarkdown([...notes]), 'text/markdown'), none);
     this.body.appendChild(io);
+  }
+
+  /** Descarga las notas como documento de Word (.docx). */
+  exportWord(): void {
+    const notes = this.store.all();
+    const details = this.host.exportDetails?.() ?? [];
+    details.push(`Exportado el ${new Date().toLocaleString('es')}`);
+    const base = this.file?.getStatus().kind !== 'none' ? (this.file!.getStatus() as { name: string }).name.replace(/\.json$/i, '') : `notas-${this.store.getKey()}`;
+    download(`${base.replace(/[\\/:*?"<>|]+/g, '-')}.docx`, notesToDocx(notes, { title: 'Notas del recorrido', details }), '');
   }
 
   private renderFile(bar: HTMLElement, st: FileStatus): void {
@@ -307,6 +321,12 @@ export class NotesPanel {
     b('Abrir…', 'Abrir el archivo de notas de este recorrido', () => f.open());
     if (st.kind === 'manual') b('Guardar', 'Descargar el archivo de notas actualizado', () => f.saveAs(), st.dirty);
     else if (st.kind === 'none') b(f.canAutosave ? 'Crear archivo…' : 'Guardar archivo', 'Guardar las notas en un archivo .json junto a los videos', () => f.saveAs());
+    const word = h('button', 'notes-btn', 'Word');
+    word.type = 'button';
+    word.title = 'Exportar las notas a un documento de Word (.docx)';
+    word.disabled = this.store.all().length === 0;
+    word.addEventListener('click', () => this.exportWord());
+    actions.appendChild(word);
     bar.append(label, actions);
   }
 

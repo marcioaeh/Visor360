@@ -1,7 +1,7 @@
 import type { NotesStore } from './NotesStore';
 
 /* File System Access API (Chrome, Edge, Opera de escritorio). Tipos mínimos. */
-interface FileHandle {
+export interface FileHandle {
   name: string;
   getFile(): Promise<File>;
   createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }>;
@@ -33,6 +33,7 @@ export class NotesFileLink {
   private writing: Promise<void> = Promise.resolve();
   private key: string;
   private suppress = false;
+  private extras?: { get(): Record<string, unknown>; apply(data: Record<string, unknown>): void };
 
   readonly canAutosave: boolean;
 
@@ -50,6 +51,52 @@ export class NotesFileLink {
     this.listeners.add(fn);
     fn(this.status);
     return () => this.listeners.delete(fn);
+  }
+
+  /**
+   * Datos extra que viajan en el .json junto a las notas (p. ej. el desfase entre videos):
+   * get() se añade al guardar y apply() recibe el archivo al abrirlo.
+   */
+  setExtras(extras: { get(): Record<string, unknown>; apply(data: Record<string, unknown>): void }): void {
+    this.extras = extras;
+  }
+
+  /** Guarda ya (si hay archivo vinculado), p. ej. tras cambiar un dato extra. */
+  touch(): void {
+    if (this.handle) this.onStoreChange();
+    else if (this.status.kind === 'manual' && !this.status.dirty) this.set({ ...this.status, dirty: true });
+  }
+
+  /** Selector de un .json existente sin cargarlo aún (para la pantalla inicial). */
+  async pick(): Promise<{ handle?: FileHandle; file: File } | null> {
+    if (this.win.showOpenFilePicker) {
+      try {
+        const [h] = await this.win.showOpenFilePicker({ types: PICKER_TYPES, multiple: false });
+        return { handle: h, file: await h.getFile() };
+      } catch {
+        return null;
+      }
+    }
+    const file = await pickFile();
+    return file ? { file } : null;
+  }
+
+  /** Vincula y carga un archivo elegido con pick(). */
+  async attach(picked: { handle?: FileHandle; file: File }): Promise<void> {
+    await this.load(picked.handle ? await picked.handle.getFile() : picked.file);
+    this.key = this.store.getKey();
+    if (picked.handle) {
+      this.handle = picked.handle;
+      this.set({ kind: 'linked', name: picked.handle.name, state: 'saved' });
+    } else {
+      this.handle = null;
+      this.set({ kind: 'manual', name: picked.file.name, dirty: false });
+    }
+  }
+
+  /** Nombre sugerido para un archivo nuevo. */
+  suggestedName(): string {
+    return this.status.kind !== 'none' ? this.status.name : `notas-${slug(this.store.getKey())}.json`;
   }
 
   /** Abre un archivo de notas existente y sustituye las notas actuales por las suyas. */
@@ -76,7 +123,7 @@ export class NotesFileLink {
 
   /** Crea un archivo nuevo con las notas actuales (o descarga en navegadores sin acceso). */
   async saveAs(): Promise<boolean> {
-    const suggestedName = this.status.kind !== 'none' ? this.status.name : `notas-${slug(this.store.getKey())}.json`;
+    const suggestedName = this.suggestedName();
     if (this.win.showSaveFilePicker) {
       let h: FileHandle;
       try {
@@ -112,10 +159,16 @@ export class NotesFileLink {
   }
 
   private async load(file: File): Promise<void> {
-    const data = JSON.parse(await file.text());
+    let data: unknown;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      throw new Error(`“${file.name}” no es un archivo de notas válido.`);
+    }
     this.suppress = true;
     try {
       this.store.importFile(data, false);
+      if (this.extras && data && typeof data === 'object' && !Array.isArray(data)) this.extras.apply(data as Record<string, unknown>);
     } finally {
       this.suppress = false;
     }
@@ -158,7 +211,7 @@ export class NotesFileLink {
   }
 
   private serialize(): string {
-    return JSON.stringify({ ...this.store.toFile(), recorrido: this.store.getKey() }, null, 2);
+    return JSON.stringify({ ...this.store.toFile(), recorrido: this.store.getKey(), ...(this.extras?.get() ?? {}) }, null, 2);
   }
 
   private set(s: FileStatus): void {

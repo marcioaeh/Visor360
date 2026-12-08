@@ -75,11 +75,18 @@ export function attachNotes({ slot, media, other, viewer }: AttachOptions) {
     setView: viewer ? (v) => viewer.setView({ yaw: v.yaw, pitch: v.pitch }) : undefined,
     markersEl,
     markersAxis,
+    exportDetails: () => {
+      const out: string[] = [];
+      if (nameOf(media)) out.push(`Video 360: ${nameOf(media)}`);
+      if (nameOf(other)) out.push(`Video convencional: ${nameOf(other)}`);
+      if (sync) out.push(`Desfase: ${offset().toFixed(3)} s (convencional = 360 + desfase)`);
+      return out;
+    },
   });
 
   // Al cambiar de videos, cada recorrido carga sus propias notas.
   const rekey = () => notes.store.setKey(keyFor());
   media.addEventListener('loadedmetadata', rekey);
   other?.addEventListener('loadedmetadata', rekey);
-  return notes;
+  return { ...notes, rekey };
 }
