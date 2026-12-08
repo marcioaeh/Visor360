@@ -1,7 +1,8 @@
 import type { Note } from './types';
 import { formatTime } from './format';
 import { noteColor } from './colors';
-import { categoryById } from './categories';
+import { categoryById, countByCategory } from './categories';
+import { formatDecimal, formatUtm } from './geo';
 import { dataUrlBytes, jpegSize } from './shots';
 
 /**
@@ -20,6 +21,22 @@ export interface DocxInfo {
   numberOf?: (note: Note) => number;
   /** Incluir las capturas (360 y mapa) bajo cada nota. Por defecto, sí. */
   images?: boolean;
+  /**
+   * Formato de informe (como el PDF): portada con resumen por tipo, plano de la ruta,
+   * índice de notas y una ficha por nota con sus capturas.
+   */
+  report?: DocxReport;
+}
+
+export interface DocxReport {
+  titulo: string;
+  proyecto?: string;
+  autor?: string;
+  /** Líneas «Etiqueta: valor» (videos, GPX, eje…). */
+  archivos?: string[];
+  filtro?: string;
+  /** Plano de la ruta (JPEG data URL), de renderPlan. */
+  plan?: string;
 }
 
 interface DocImage {
@@ -120,11 +137,154 @@ function picture(im: DocImage, w: number, id: number): string {
 }
 
 
+const PAGE_BREAK = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+
+function heading(text: string): string {
+  return para(run(text, { bold: true, size: 32, color: '1F2A37' }), 160);
+}
+
+/** Registra una imagen JPEG (data URL) en el documento. */
+function addImage(url: string, name: string, images: DocImage[]): DocImage | null {
+  if (!url.startsWith('data:image/jpeg')) return null;
+  const bytes = dataUrlBytes(url);
+  const size = jpegSize(bytes);
+  if (!size) return null;
+  const im: DocImage = { rid: `rIdImg${images.length + 1}`, file: `${name}-${images.length + 1}.jpg`, bytes, ...size };
+  images.push(im);
+  return im;
+}
+
+/** Tabla de una sola celda con fondo (bandas de portada y cabeceras de ficha). */
+function band(content: string, fill: string, width = 9600): string {
+  return (
+    `<w:tbl><w:tblPr><w:tblW w:w="${width}" w:type="dxa"/><w:tblCellMar><w:top w:w="120" w:type="dxa"/><w:left w:w="200" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:right w:w="200" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
+    `<w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/></w:tcPr>${content}</w:tc></w:tr></w:tbl>`
+  );
+}
+
+function inkHex(hex: string): string {
+  const c = hex.replace('#', '').toUpperCase();
+  return c === 'E6EDF3' ? '8B949E' : c;
+}
+
+/** Portada y plano del informe. */
+function reportFront(notes: readonly Note[], info: DocxInfo, r: DocxReport, images: DocImage[]): string[] {
+  const body: string[] = [];
+  const today = new Date().toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' });
+  body.push(
+    band(
+      para(run('INFORME DE INSPECCIÓN VIAL', { bold: true, size: 20, color: 'F2B705' }), 120) +
+        para(run(r.titulo || 'Recorrido', { bold: true, size: 48, color: 'FFFFFF' }), 80) +
+        (r.proyecto ? para(run(r.proyecto, { size: 26, color: 'D0D7DE' }), 80) : '') +
+        para(run(today, { size: 20, color: 'D0D7DE' }), 0),
+      '1F2A37',
+    ),
+  );
+  body.push(para('', 240));
+  const pks = notes.map((n) => info.noteDetail?.(n)).filter((v): v is string => !!v);
+  const fields: [string, string][] = [];
+  if (r.autor) fields.push(['Elaborado por', r.autor]);
+  fields.push(['Fecha del informe', today]);
+  fields.push(['Notas', `${notes.length}${r.filtro ? ` (filtro: ${r.filtro})` : ''}`]);
+  if (pks.length) fields.push(['Tramo con notas', `PK ${pks[0]} a PK ${pks[pks.length - 1]}`]);
+  if (notes.length) fields.push(['Tiempo del video', `${formatTime(notes[0].time)} a ${formatTime(notes[notes.length - 1].time)}`]);
+  for (const line of r.archivos ?? []) {
+    const i = line.indexOf(':');
+    fields.push(i > 0 ? [line.slice(0, i), line.slice(i + 1).trim()] : ['Dato', line]);
+  }
+  const noBorder = '<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>';
+  body.push(
+    `<w:tbl><w:tblPr><w:tblW w:w="9600" w:type="dxa"/>${noBorder}</w:tblPr><w:tblGrid><w:gridCol w:w="2600"/><w:gridCol w:w="7000"/></w:tblGrid>` +
+      fields.map(([k, v]) => `<w:tr>${cell(run(k.toUpperCase(), { bold: true, size: 16, color: '5B6573' }), 2600)}${cell(run(v), 7000)}</w:tr>`).join('') +
+      '</w:tbl>',
+  );
+  body.push(para('', 240));
+  body.push(heading('Resumen por tipo'));
+  const counts = countByCategory(notes);
+  const border = '<w:tblBorders><w:insideH w:val="single" w:sz="4" w:color="D0D5DC"/><w:bottom w:val="single" w:sz="4" w:color="D0D5DC"/></w:tblBorders>';
+  body.push(
+    `<w:tbl><w:tblPr><w:tblW w:w="9600" w:type="dxa"/>${border}</w:tblPr><w:tblGrid><w:gridCol w:w="6000"/><w:gridCol w:w="1800"/><w:gridCol w:w="1800"/></w:tblGrid>` +
+      `<w:tr>${cell(run('Tipo', { bold: true }), 6000, true)}${cell(run('Notas', { bold: true }), 1800, true)}${cell(run('%', { bold: true }), 1800, true)}</w:tr>` +
+      counts
+        .map(
+          (c) =>
+            `<w:tr>${cell(run('■ ', { color: inkHex(c.color), size: 24 }) + run(c.name), 6000)}${cell(run(String(c.count), { bold: true }), 1800)}` +
+            `${cell(run(`${Math.round((c.count / Math.max(1, notes.length)) * 100)}%`, { color: '5B6573' }), 1800)}</w:tr>`,
+        )
+        .join('') +
+      `<w:tr>${cell(run('Total', { bold: true }), 6000)}${cell(run(String(notes.length), { bold: true }), 1800)}${cell('', 1800)}</w:tr></w:tbl>`,
+  );
+  const plan = r.plan ? addImage(r.plan, 'plano', images) : null;
+  if (plan) {
+    body.push(PAGE_BREAK, heading('Plano de la ruta'));
+    body.push(para(run('Notas numeradas con el color de su tipo · ruta GPX en azul · eje en amarillo discontinuo · inicio verde, fin rojo', { size: 17, color: '5B6573' }), 120));
+    // Ancho útil 9600 dxa; alto limitado para que quepa en la página.
+    const w = Math.min(9600, (13000 * plan.width) / plan.height);
+    body.push(para(picture(plan, w, images.indexOf(plan) + 1), 120));
+    body.push(
+      para(
+        counts.map((c) => run('● ', { color: inkHex(c.color) }) + run(`${c.name} (${c.count})    `, { size: 18 })).join(''),
+        0,
+      ),
+    );
+  }
+  body.push(PAGE_BREAK, heading('Índice de notas'));
+  return body;
+}
+
+/** Una ficha por nota: cabecera con número, PK, tipo y tiempo; capturas; texto; coordenadas. */
+function reportCards(notes: readonly Note[], info: DocxInfo, images: DocImage[]): string[] {
+  const body: string[] = [PAGE_BREAK, heading('Fichas de notas')];
+  notes.forEach((n, i) => {
+    const num = info.numberOf?.(n) ?? i + 1;
+    const col = inkHex(noteColor(n));
+    const cat = categoryById(n.categoria);
+    const pk = info.noteDetail?.(n);
+    const head =
+      run('● ', { color: col, size: 28 }) +
+      run(`Nota ${num}`, { bold: true, size: 24 }) +
+      (pk ? run(`    PK ${pk}`, { bold: true, size: 24 }) : '') +
+      run(`    ${cat?.name ?? 'Sin categoría'}`, { bold: !!cat, size: 20, color: cat ? col : '5B6573' }) +
+      run(`    Video ${formatTime(n.time)}`, { size: 20, color: '5B6573' });
+    const pics = shotsOf(n, num, images);
+    const gap = 120;
+    const avail = 9600 - 400 - gap * Math.max(0, pics.length - 1);
+    const sumRatio = pics.reduce((a, p) => a + p.width / p.height, 0);
+    const hDxa = pics.length ? Math.min(4200, avail / sumRatio) : 0;
+    const picsXml = pics.map((p, k) => (k ? run('  ') : '') + picture(p, hDxa * (p.width / p.height), images.indexOf(p) + 1)).join('');
+    const data = [
+      n.coords ? `Coordenadas: ${formatDecimal(n.coords)}${n.utm ? `   ·   UTM ${formatUtm(n.utm)}` : ''}` : '',
+      `${n.view ? `Vista 360: ${Math.round(n.view.yaw)}°, ${Math.round(n.view.pitch)}°   ·   ` : ''}Creada: ${new Date(n.createdAt).toLocaleString('es')}`,
+    ].filter(Boolean);
+    const borders =
+      `<w:tblBorders><w:top w:val="single" w:sz="4" w:color="D0D5DC"/><w:left w:val="single" w:sz="24" w:color="${col}"/>` +
+      '<w:bottom w:val="single" w:sz="4" w:color="D0D5DC"/><w:right w:val="single" w:sz="4" w:color="D0D5DC"/></w:tblBorders>';
+    const row = (content: string, fill?: string) =>
+      `<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="9600" w:type="dxa"/>${fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : ''}</w:tcPr>${content}</w:tc></w:tr>`;
+    body.push(
+      `<w:tbl><w:tblPr><w:tblW w:w="9600" w:type="dxa"/>${borders}<w:tblCellMar><w:top w:w="80" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
+        '<w:tblGrid><w:gridCol w:w="9600"/></w:tblGrid>' +
+        row(`<w:p><w:pPr><w:keepNext/><w:spacing w:after="0"/></w:pPr>${head}</w:p>`, 'F3F5F7') +
+        (picsXml ? row(`<w:p><w:pPr><w:keepNext/><w:spacing w:after="0"/></w:pPr>${picsXml}</w:p>`) : '') +
+        row(para(run(n.text), 60) + data.map((d) => para(run(d, { size: 16, color: '5B6573' }), 0)).join('')) +
+        '</w:tbl>',
+    );
+    body.push(para('', 200));
+  });
+  return body;
+}
+
 function documentXml(notes: readonly Note[], info: DocxInfo, images: DocImage[]): string {
   const body: string[] = [];
-  body.push(para(run(info.title ?? 'Notas del recorrido', { bold: true, size: 36 }), 200));
-  for (const d of info.details ?? []) body.push(para(run(d, { color: '555555', size: 20 }), 40));
-  body.push(para(run(`${notes.length} nota${notes.length === 1 ? '' : 's'}`, { color: '555555', size: 20 }), 240));
+  if (info.report) {
+    body.push(...reportFront(notes, info, info.report, images));
+    // En el informe las capturas van en las fichas, no en el índice.
+    info = { ...info, images: false };
+  } else {
+    body.push(para(run(info.title ?? 'Notas del recorrido', { bold: true, size: 36 }), 200));
+    for (const d of info.details ?? []) body.push(para(run(d, { color: '555555', size: 20 }), 40));
+    body.push(para(run(`${notes.length} nota${notes.length === 1 ? '' : 's'}`, { color: '555555', size: 20 }), 240));
+  }
 
   if (notes.length) {
     const border = '<w:top w:val="single" w:sz="4" w:color="BFC4CC"/><w:left w:val="single" w:sz="4" w:color="BFC4CC"/>' +
@@ -193,6 +353,7 @@ function documentXml(notes: readonly Note[], info: DocxInfo, images: DocImage[])
     );
     body.push('<w:p/>');
   }
+  if (info.report && notes.length) body.push(...reportCards(notes, info, images));
   const sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>';
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -208,13 +369,8 @@ function shotsOf(n: Note, num: number, images: DocImage[]): DocImage[] {
   const out: DocImage[] = [];
   for (const k of ['v360', 'mapa'] as const) {
     const url = n.fotos?.[k];
-    if (!url || !url.startsWith('data:image/jpeg')) continue;
-    const bytes = dataUrlBytes(url);
-    const size = jpegSize(bytes);
-    if (!size) continue;
-    const im: DocImage = { rid: `rIdImg${images.length + 1}`, file: `nota-${num}-${k}-${images.length + 1}.jpg`, bytes, ...size };
-    images.push(im);
-    out.push(im);
+    const im = url ? addImage(url, `nota-${num}-${k}`, images) : null;
+    if (im) out.push(im);
   }
   return out;
 }
