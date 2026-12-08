@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './map.css';
 import { parseGpx, pointTimes, positionAt, headingAt, timeNearest, type GpxTrack } from './gpx';
 import { buildStyle, LABEL_LAYERS } from './style';
+import { pathLength, polygonArea, formatDistance, formatArea } from './measure';
 import { readAxisFile, type KmlAxis } from './kml';
 import { Alignment, formatStation, parseStation } from './chainage';
 import { noteColor } from '../notes/colors';
@@ -149,6 +150,12 @@ export class MapPanel {
   private axisSelect: HTMLSelectElement;
   private kmlBtn: HTMLButtonElement;
   private pkBtn: HTMLButtonElement;
+  private measureBtn: HTMLButtonElement;
+  private measureEl: HTMLElement;
+  private measurePts: { lon: number; lat: number }[] = [];
+  private measuring = false;
+  private modeBeforeMeasure: CameraMode | null = null;
+  private gotoInput: HTMLInputElement;
   /** Kilometraje actual, encima del mapa. */
   private pkEl: HTMLElement;
   /** Kilometraje actual para mostrar en otro sitio (lo coloca main.ts sobre el 360). */
@@ -189,7 +196,10 @@ export class MapPanel {
     this.labelsBtn = this.button('Etiquetas', 'Nombres de calles, lugares de interés, barrios, ríos y cerros (OpenStreetMap)', () =>
       this.setLabels(!this.prefs.labels),
     );
-    bar.append(this.titleEl, offLabel, pick, this.modeBtn, this.labelsBtn, this.terrainBtn, axisBtn, close);
+    this.measureBtn = this.button('Medir', 'Medir distancias y áreas: haz clic en el mapa para poner puntos (Esc para terminar)', () =>
+      this.setMeasuring(!this.measuring),
+    );
+    bar.append(this.titleEl, offLabel, pick, this.modeBtn, this.labelsBtn, this.terrainBtn, this.measureBtn, axisBtn, close);
 
     // Segunda fila: datos del eje de kilometraje (solo con eje cargado).
     this.axisBar = h('div', 'map-bar map-axis-bar');
@@ -237,7 +247,21 @@ export class MapPanel {
       this.setPkVisible(!this.prefs.pk),
     );
     this.pkBtn.classList.toggle('is-on', this.prefs.pk);
-    this.axisBar.append(this.axisNameEl, this.pkBtn, axLabel, startLabel, intLabel, rev, this.kmlBtn, removeAxis);
+    // Ir a un PK: el video salta al momento en que la ruta GPX pasa por ese PK.
+    const gotoLabel = h('label', 'map-offset');
+    gotoLabel.title = 'Escribe un PK (p. ej. 2+350) y pulsa Enter: el video va al momento en que pasas por ahí';
+    this.gotoInput = h('input');
+    this.gotoInput.placeholder = '0+000';
+    this.gotoInput.size = 8;
+    this.gotoInput.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const v = parseStation(this.gotoInput.value);
+      const err = v === null ? 'PK no válido: escribe p. ej. 2+350' : this.goToStation(v);
+      this.gotoInput.classList.toggle('is-invalid', !!err);
+      if (err) this.notice(err, true);
+    });
+    gotoLabel.append('Ir a PK ', this.gotoInput);
+    this.axisBar.append(this.axisNameEl, this.pkBtn, gotoLabel, axLabel, startLabel, intLabel, rev, this.kmlBtn, removeAxis);
 
     this.pkEl = h('div', 'map-pk');
     this.pkEl.hidden = true;
@@ -247,7 +271,14 @@ export class MapPanel {
     this.mapEl = h('div', 'map-canvas');
     this.noticeEl = h('div', 'map-notice');
     this.noticeEl.hidden = true;
+    this.measureEl = h('div', 'map-measure');
+    this.measureEl.hidden = true;
     this.el.append(bar, this.axisBar, this.mapEl, this.pkEl, this.noticeEl);
+    // Dentro del área del mapa, para no tapar las barras de botones.
+    this.mapEl.appendChild(this.measureEl);
+    this.el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.measuring) this.setMeasuring(false);
+    });
 
     this.reopenBtn = h('button', 'map-reopen', 'Mapa');
     this.reopenBtn.type = 'button';
@@ -285,8 +316,7 @@ export class MapPanel {
     try {
       await this.loadAxisFile(file);
     } catch (err) {
-      this.notice((err as Error).message);
-      setTimeout(() => this.notice(''), 6000);
+      this.notice((err as Error).message, true);
     }
   }
 
@@ -601,6 +631,118 @@ export class MapPanel {
     this.lastKey = '';
   }
 
+  // ───────────── Ir a un PK ─────────────
+
+  /**
+   * Lleva el video al momento en que la ruta GPX pasa más cerca del PK dado.
+   * Devuelve un mensaje de error, o null si saltó.
+   */
+  goToStation(station: number): string | null {
+    if (!this.axis) return 'Carga primero el eje (.kml/.kmz).';
+    if (!this.track || !this.times.length) return 'Carga la ruta GPS (.gpx) para saber cuándo pasas por ese PK.';
+    const d = this.axis.distOf(station);
+    if (d < -1 || d > this.axis.length + 1) {
+      const a = this.axis.stationOf(0);
+      const b = this.axis.stationOf(this.axis.length);
+      return `El eje va de ${formatStation(Math.min(a, b))} a ${formatStation(Math.max(a, b))}.`;
+    }
+    const target = this.axis.pointAtDist(d);
+    const t = timeNearest(this.track.points, this.times, target);
+    const pos = positionAt(this.track.points, this.times, t);
+    const r = this.axis.project(pos);
+    if (Math.abs(r.station - station) > 30)
+      return `La ruta GPX no pasa por ${formatStation(station)} (lo más cerca es ${formatStation(r.station)}).`;
+    this.seek360(t);
+    return null;
+  }
+
+  // ───────────── Medir ─────────────
+
+  /** Entra o sale del modo medir. Mientras se mide, la cámara queda libre. */
+  setMeasuring(on: boolean): void {
+    this.measuring = on;
+    this.measureBtn.classList.toggle('is-on', on);
+    this.el.classList.toggle('is-measuring', on);
+    if (on) {
+      this.el.classList.remove('is-picking');
+      if (this.prefs.mode !== 'free') {
+        this.modeBeforeMeasure = this.prefs.mode;
+        this.setMode('free');
+      }
+      this.map?.doubleClickZoom.disable();
+      this.measurePts = [];
+      this.el.tabIndex = -1;
+      this.el.focus({ preventScroll: true });
+    } else {
+      this.map?.doubleClickZoom.enable();
+      this.measurePts = [];
+      if (this.modeBeforeMeasure) this.setMode(this.modeBeforeMeasure);
+      this.modeBeforeMeasure = null;
+    }
+    this.drawMeasure();
+  }
+
+  private drawMeasure(): void {
+    const pts = this.measurePts;
+    this.measureEl.hidden = !this.measuring;
+    if (this.mapReady) {
+      const map = this.map!;
+      const coords = pts.map((p) => [p.lon, p.lat] as [number, number]);
+      const feats: object[] = [];
+      if (coords.length >= 3) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...coords, coords[0]]] } });
+      if (coords.length >= 2) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } });
+      for (const c of coords) feats.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: c } });
+      const data = { type: 'FeatureCollection', features: feats } as never;
+      if (!map.getSource('measure')) {
+        map.addSource('measure', { type: 'geojson', data });
+        map.addLayer({ id: 'measure-fill', type: 'fill', source: 'measure', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#ff4fd8', 'fill-opacity': 0.15 } });
+        map.addLayer({ id: 'measure-line', type: 'line', source: 'measure', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#ff4fd8', 'line-width': 3 } });
+        map.addLayer({
+          id: 'measure-pts',
+          type: 'circle',
+          source: 'measure',
+          filter: ['==', '$type', 'Point'],
+          paint: { 'circle-radius': 5, 'circle-color': '#ff4fd8', 'circle-stroke-color': '#0d1117', 'circle-stroke-width': 2 },
+        });
+      } else this.source('measure')!.setData(data);
+    }
+    if (!this.measuring) return;
+    this.measureEl.replaceChildren();
+    const row = (k: string, v: string) => {
+      const d = h('div', 'map-measure__row');
+      d.append(h('span', undefined, k), h('strong', undefined, v));
+      this.measureEl.appendChild(d);
+    };
+    if (!pts.length) this.measureEl.appendChild(h('p', 'map-measure__hint', 'Haz clic en el mapa para poner puntos.'));
+    if (pts.length >= 2) row('Distancia', formatDistance(pathLength(pts)));
+    if (pts.length >= 3) {
+      row('Perímetro', formatDistance(pathLength([...pts, pts[0]])));
+      row('Área', formatArea(polygonArea(pts)));
+    }
+    if (this.axis && pts.length >= 1) {
+      const a = this.axis.project(pts[0]);
+      const b = this.axis.project(pts[pts.length - 1]);
+      row('PK inicio', `${formatStation(a.station, 1)}${a.outside ? ' (fuera del eje)' : ''}`);
+      if (pts.length >= 2) {
+        row('PK fin', `${formatStation(b.station, 1)}${b.outside ? ' (fuera del eje)' : ''}`);
+        row('ΔPK', formatDistance(Math.abs(b.station - a.station)));
+      }
+    }
+    const actions = h('div', 'map-measure__actions');
+    const undo = this.button('Deshacer', 'Quitar el último punto', () => {
+      this.measurePts.pop();
+      this.drawMeasure();
+    });
+    undo.disabled = !pts.length;
+    const clear = this.button('Borrar', 'Empezar una medida nueva', () => {
+      this.measurePts = [];
+      this.drawMeasure();
+    });
+    const done = this.button('Terminar', 'Salir de medir (Esc)', () => this.setMeasuring(false));
+    actions.append(undo, clear, done);
+    this.measureEl.appendChild(actions);
+  }
+
   /** Enciende o apaga el kilometraje en pantalla (las notas y el Word conservan su PK). */
   setPkVisible(on: boolean): void {
     this.prefs.pk = on;
@@ -682,6 +824,8 @@ export class MapPanel {
       center: [p0.lon, p0.lat],
       zoom: this.prefs.zoom,
       maxPitch: 80,
+      // Más allá del 20 la imagen ampliada ya no aporta nada.
+      maxZoom: 20,
       attributionControl: { compact: true },
       fadeDuration: 0,
     });
@@ -738,7 +882,18 @@ export class MapPanel {
     this.drawTrack();
   }
 
-  private notice(text: string): void {
+  private noticeUntil = 0;
+
+  /** Aviso sobre el mapa. Un aviso `transient` (p. ej. un error de «Ir a PK») no lo pisa el de sin conexión. */
+  private notice(text: string, transient = false): void {
+    const now = Date.now();
+    if (!transient && now < this.noticeUntil) return;
+    if (transient) {
+      this.noticeUntil = now + 4000;
+      setTimeout(() => {
+        if (Date.now() >= this.noticeUntil) this.notice('');
+      }, 4100);
+    }
     this.noticeEl.textContent = text;
     this.noticeEl.hidden = !text;
   }
@@ -810,6 +965,11 @@ export class MapPanel {
   }
 
   private onMapClick(e: maplibregl.MapMouseEvent): void {
+    if (this.measuring) {
+      this.measurePts.push({ lon: e.lngLat.lng, lat: e.lngLat.lat });
+      this.drawMeasure();
+      return;
+    }
     if (!this.track || !this.map || !this.times.length) return;
     const t = timeNearest(this.track.points, this.times, { lat: e.lngLat.lat, lon: e.lngLat.lng });
     const p = positionAt(this.track.points, this.times, t);
