@@ -157,3 +157,4 @@
 }
 .map-pk small { font-size: 0.7rem; font-weight: 400; color: var(--muted, #8b949e); }
 .map-pk[hidden] { display: none; }
+.map-tick[hidden] { display: none; }
