@@ -10,9 +10,34 @@ export interface LonLat {
   lat: number;
 }
 
+export interface KmlLine {
+  name: string;
+  points: LonLat[];
+  /** Color CSS (#rrggbb) del estilo del KML, si lo tiene. */
+  color?: string;
+  /** Longitud aproximada en metros. */
+  length: number;
+}
+
+export interface KmlPoint extends LonLat {
+  name: string;
+}
+
+export interface KmlPolygon {
+  name: string;
+  ring: LonLat[];
+  color?: string;
+}
+
+/** Contenido de un KML: el eje (por defecto la línea más larga) y todo lo demás para dibujarlo. */
 export interface KmlAxis {
   name: string;
   points: LonLat[];
+  lines: KmlLine[];
+  placemarks: KmlPoint[];
+  polygons: KmlPolygon[];
+  /** Índice en `lines` de la línea usada como eje. */
+  axisIndex: number;
 }
 
 function parseCoords(text: string): LonLat[] {
@@ -24,16 +49,22 @@ function parseCoords(text: string): LonLat[] {
   return out;
 }
 
-function roughLength(pts: LonLat[]): number {
+function lengthMeters(pts: LonLat[]): number {
   let d = 0;
   for (let i = 1; i < pts.length; i++) {
     const k = Math.cos((pts[i].lat * Math.PI) / 180);
-    d += Math.hypot((pts[i].lon - pts[i - 1].lon) * k, pts[i].lat - pts[i - 1].lat);
+    d += Math.hypot((pts[i].lon - pts[i - 1].lon) * k, pts[i].lat - pts[i - 1].lat) * 111195;
   }
   return d;
 }
 
-/** Eje (LineString más larga) de un texto KML. */
+/** Color KML (aabbggrr) → #rrggbb. */
+function kmlColor(v: string | null | undefined): string | undefined {
+  const m = /^\s*([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\s*$/i.exec(v ?? '');
+  return m ? `#${m[4]}${m[3]}${m[2]}`.toLowerCase() : undefined;
+}
+
+/** Todo el contenido de un KML. El eje es la línea más larga (se puede cambiar después). */
 export function parseKml(text: string, fileName = 'eje.kml'): KmlAxis {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('El archivo no es un KML válido.');
@@ -41,23 +72,67 @@ export function parseKml(text: string, fileName = 'eje.kml'): KmlAxis {
     const a = root.getElementsByTagNameNS('*', tag);
     return Array.from(a.length ? a : root.getElementsByTagName(tag));
   };
-  let best: { pts: LonLat[]; len: number; name?: string } | null = null;
-  for (const ls of byTag(doc, 'LineString')) {
-    const c = byTag(ls, 'coordinates')[0];
-    if (!c?.textContent) continue;
-    const pts = parseCoords(c.textContent);
-    if (pts.length < 2) continue;
-    const len = roughLength(pts);
-    if (!best || len > best.len) {
-      // Nombre del Placemark que contiene la línea, si lo hay.
-      let p: Element | null = ls.parentElement;
-      while (p && p.localName !== 'Placemark') p = p.parentElement;
-      const name = p ? byTag(p, 'name')[0]?.textContent?.trim() : undefined;
-      best = { pts, len, name };
+  const childText = (el: Element, tag: string) => {
+    for (const c of Array.from(el.children)) if (c.localName === tag) return c.textContent?.trim() ?? '';
+    return '';
+  };
+  // Estilos por id (Style y StyleMap → su estilo "normal").
+  const styles = new Map<string, { line?: string; poly?: string }>();
+  for (const st of byTag(doc, 'Style')) {
+    const id = st.getAttribute('id');
+    if (!id) continue;
+    const line = byTag(st, 'LineStyle')[0];
+    const poly = byTag(st, 'PolyStyle')[0];
+    styles.set(id, {
+      line: line ? kmlColor(byTag(line, 'color')[0]?.textContent) : undefined,
+      poly: poly ? kmlColor(byTag(poly, 'color')[0]?.textContent) : undefined,
+    });
+  }
+  for (const sm of byTag(doc, 'StyleMap')) {
+    const id = sm.getAttribute('id');
+    if (!id) continue;
+    for (const pair of byTag(sm, 'Pair')) {
+      if (childText(pair, 'key') !== 'normal') continue;
+      const ref = childText(pair, 'styleUrl').replace(/^.*#/, '');
+      const st = styles.get(ref);
+      if (st) styles.set(id, st);
     }
   }
-  if (!best) throw new Error('El archivo no tiene ninguna línea (LineString) que usar como eje.');
-  return { name: best.name || fileName, points: best.pts };
+  const styleOf = (pm: Element) => {
+    const inline = byTag(pm, 'Style')[0];
+    if (inline) {
+      const line = byTag(inline, 'LineStyle')[0];
+      const poly = byTag(inline, 'PolyStyle')[0];
+      return { line: line ? kmlColor(byTag(line, 'color')[0]?.textContent) : undefined, poly: poly ? kmlColor(byTag(poly, 'color')[0]?.textContent) : undefined };
+    }
+    return styles.get(childText(pm, 'styleUrl').replace(/^.*#/, '')) ?? {};
+  };
+
+  const lines: KmlLine[] = [];
+  const placemarks: KmlPoint[] = [];
+  const polygons: KmlPolygon[] = [];
+  for (const pm of byTag(doc, 'Placemark')) {
+    const name = childText(pm, 'name');
+    const st = styleOf(pm);
+    for (const ls of byTag(pm, 'LineString')) {
+      const pts = parseCoords(byTag(ls, 'coordinates')[0]?.textContent ?? '');
+      if (pts.length >= 2) lines.push({ name: name || `Línea ${lines.length + 1}`, points: pts, color: st.line, length: lengthMeters(pts) });
+    }
+    for (const pg of byTag(pm, 'Polygon')) {
+      const outer = byTag(pg, 'outerBoundaryIs')[0] ?? pg;
+      const ring = parseCoords(byTag(outer, 'coordinates')[0]?.textContent ?? '');
+      if (ring.length >= 3) polygons.push({ name, ring, color: st.poly ?? st.line });
+    }
+    for (const pt of byTag(pm, 'Point')) {
+      const [p] = parseCoords(byTag(pt, 'coordinates')[0]?.textContent ?? '');
+      if (p) placemarks.push({ ...p, name });
+    }
+  }
+  if (!lines.length) throw new Error('El archivo no tiene ninguna línea (LineString) que usar como eje.');
+  let axisIndex = 0;
+  for (let i = 1; i < lines.length; i++) if (lines[i].length > lines[axisIndex].length) axisIndex = i;
+  const ax = lines[axisIndex];
+  return { name: ax.name || fileName, points: ax.points, lines, placemarks, polygons, axisIndex };
 }
 
 /** Extrae el primer .kml de un .kmz (zip). Admite entradas sin comprimir y "deflate". */

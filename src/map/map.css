@@ -70,12 +70,38 @@
 .map-reopen { padding: 4px 10px; font-size: 0.85rem; }
 .map-reopen[hidden] { display: none; }
 
-/* Marcador de posición: punto + cono hacia donde mira la vista 360 (lo gira MapLibre). */
-.map-pos { width: 80px; height: 80px; pointer-events: none; }
-.map-pos svg { display: block; overflow: visible; }
-.map-pos__cone { fill: rgb(242 183 5 / 0.45); stroke: #f2b705; stroke-width: 1.5; }
-.map-pos__dot { fill: #f2b705; stroke: #0d1117; stroke-width: 2.5; }
+/* Marcador de posición: un punto (sin dirección de vista). */
+.map-pos {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f2b705;
+  border: 3px solid #0d1117;
+  box-shadow: 0 0 0 2px #f2b705, 0 0 12px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
 .map-pos.is-outside { opacity: 0.4; }
+
+/* Nombres del KML (puntos, líneas y polígonos). */
+.map-place { pointer-events: none; display: flex; align-items: center; gap: 4px; }
+.map-place--point::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff9f43;
+  border: 2px solid #0d1117;
+  flex: none;
+}
+.map-place__text {
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 0 3px #000, 0 0 2px #000;
+  white-space: nowrap;
+}
+.map-place--area .map-place__text { font-style: italic; }
 
 /* Notas del recorrido sobre el mapa. */
 .map-note {
