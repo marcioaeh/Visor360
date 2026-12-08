@@ -32,24 +32,38 @@ html, body { margin: 0; height: 100%; }
 .topbar h1 { margin: 0; font-size: 1.1rem; font-weight: 600; }
 #sources-slot { flex: 1; }
 
+/*
+ * Distribución: el 360 ocupa la columna izquierda entera; a la derecha, las notas
+ * arriba y el video convencional abajo. Sin notas, el convencional ocupa toda la derecha.
+ */
 .layout {
   min-height: 0;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    'v360 notes'
+    'v360 flat';
   gap: var(--gap);
 }
+.pane-360 { grid-area: v360; }
+.pane-flat { grid-area: flat; }
+#notes-slot { grid-area: notes; min-height: 0; min-width: 0; }
 #notes-slot:empty { display: none; }
-
-/* Dos paneles lado a lado; en pantallas estrechas, uno encima del otro. */
-.panes {
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--gap);
+.layout:has(#notes-slot:empty) {
+  grid-template-areas:
+    'v360 flat'
+    'v360 flat';
 }
+
+/* En pantallas estrechas: 360, convencional y notas, uno debajo del otro. */
 @media (max-width: 800px), (orientation: portrait) {
-  .panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
-  .layout { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: 'v360' 'flat' 'notes';
+  }
+  .layout:has(#notes-slot:empty) { grid-template-areas: 'v360' 'flat' 'notes'; }
 }
 
 .pane {
@@ -114,12 +128,3 @@ html, body { margin: 0; height: 100%; }
   object-fit: contain;
 }
 
-.temp-play {
-  font: inherit;
-  padding: 6px 14px;
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-}

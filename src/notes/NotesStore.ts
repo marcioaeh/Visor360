@@ -1,0 +1,152 @@
+import type { Note, ViewDirection } from './types';
+
+const PREFIX = 'visor360.notes:';
+
+export interface NotesFile {
+  app: 'visor360';
+  version: 1;
+  notes: Note[];
+}
+
+function newId(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+/**
+ * Notas de un recorrido, ordenadas por tiempo. Se guardan en localStorage bajo una clave
+ * por recorrido (p. ej. los nombres de los dos videos), así cada par de videos tiene sus notas.
+ */
+export class NotesStore {
+  private notes: Note[] = [];
+  private listeners = new Set<(notes: readonly Note[]) => void>();
+  private key: string;
+
+  constructor(key = 'default', private storage: Storage | null = globalThis.localStorage ?? null) {
+    this.key = key;
+    this.load();
+  }
+
+  /** Cambia de recorrido (por ejemplo al cargar otros videos) y carga sus notas. */
+  setKey(key: string): void {
+    if (key === this.key) return;
+    this.key = key;
+    this.load();
+    this.emit();
+  }
+
+  getKey(): string {
+    return this.key;
+  }
+
+  all(): readonly Note[] {
+    return this.notes;
+  }
+
+  add(time: number, text: string, view?: ViewDirection): Note {
+    const now = new Date().toISOString();
+    const note: Note = { id: newId(), time: Math.max(0, time), text: text.trim(), createdAt: now, updatedAt: now };
+    if (view) note.view = { yaw: view.yaw, pitch: view.pitch };
+    this.notes.push(note);
+    this.commit();
+    return note;
+  }
+
+  update(id: string, patch: Partial<Pick<Note, 'text' | 'time' | 'view'>>): void {
+    const n = this.notes.find((x) => x.id === id);
+    if (!n) return;
+    if (patch.text !== undefined) n.text = patch.text.trim();
+    if (patch.time !== undefined) n.time = Math.max(0, patch.time);
+    if (patch.view !== undefined) n.view = patch.view;
+    n.updatedAt = new Date().toISOString();
+    this.commit();
+  }
+
+  remove(id: string): void {
+    const before = this.notes.length;
+    this.notes = this.notes.filter((n) => n.id !== id);
+    if (this.notes.length !== before) this.commit();
+  }
+
+  /** La última nota cuyo tiempo ya pasó: la "actual" en la línea de tiempo. */
+  activeAt(t: number): Note | undefined {
+    let found: Note | undefined;
+    for (const n of this.notes) {
+      if (n.time <= t + 0.05) found = n;
+      else break;
+    }
+    return found;
+  }
+
+  subscribe(fn: (notes: readonly Note[]) => void): () => void {
+    this.listeners.add(fn);
+    fn(this.notes);
+    return () => this.listeners.delete(fn);
+  }
+
+  toFile(): NotesFile {
+    return { app: 'visor360', version: 1, notes: this.notes.map((n) => ({ ...n })) };
+  }
+
+  /** Importa un archivo exportado. `merge` añade a las existentes (sin duplicar ids); si no, reemplaza. */
+  importFile(data: unknown, merge = true): number {
+    const raw = Array.isArray(data) ? data : (data as NotesFile | null)?.notes;
+    if (!Array.isArray(raw)) throw new Error('El archivo no contiene notas de Visor 360.');
+    const valid: Note[] = [];
+    for (const r of raw) {
+      if (!r || typeof r.time !== 'number' || typeof r.text !== 'string') continue;
+      const now = new Date().toISOString();
+      valid.push({
+        id: typeof r.id === 'string' ? r.id : newId(),
+        time: Math.max(0, r.time),
+        text: r.text,
+        view: r.view && typeof r.view.yaw === 'number' && typeof r.view.pitch === 'number' ? { yaw: r.view.yaw, pitch: r.view.pitch } : undefined,
+        createdAt: typeof r.createdAt === 'string' ? r.createdAt : now,
+        updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : now,
+      });
+    }
+    if (merge) {
+      const ids = new Set(this.notes.map((n) => n.id));
+      this.notes.push(...valid.filter((n) => !ids.has(n.id)));
+    } else {
+      this.notes = valid;
+    }
+    this.commit();
+    return valid.length;
+  }
+
+  clear(): void {
+    this.notes = [];
+    this.commit();
+  }
+
+  private load(): void {
+    this.notes = [];
+    try {
+      const raw = this.storage?.getItem(PREFIX + this.key);
+      if (raw) this.notes = (JSON.parse(raw) as NotesFile).notes ?? [];
+    } catch {
+      this.notes = [];
+    }
+    this.sort();
+  }
+
+  private sort(): void {
+    this.notes.sort((a, b) => a.time - b.time || a.createdAt.localeCompare(b.createdAt));
+  }
+
+  private commit(): void {
+    this.sort();
+    try {
+      this.storage?.setItem(PREFIX + this.key, JSON.stringify(this.toFile()));
+    } catch {
+      /* almacenamiento lleno o bloqueado: las notas siguen en memoria */
+    }
+    this.emit();
+  }
+
+  private emit(): void {
+    for (const fn of this.listeners) fn(this.notes);
+  }
+}

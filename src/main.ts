@@ -1,25 +1,67 @@
 import './style.css';
-import { createStage } from './stage';
+import { createStage, HAS_SAMPLES } from './stage';
 import { Viewer360 } from './viewer360/Viewer360';
+import { setupSync } from './sync';
+import { SourcePanel } from './loader/SourcePanel';
+import { attachNotes } from './notes/attach';
+import { StartScreen } from './start/StartScreen';
 
 const stage = createStage(document.querySelector<HTMLElement>('#app')!);
 const viewer = new Viewer360(stage.pane360, stage.video360);
 
-// Botón provisional para probar la base: arranca/pausa los dos videos a la vez,
-// sin sincronización. Lo sustituye la barra de controles del módulo de sincronización.
-const tempPlay = document.createElement('button');
-tempPlay.className = 'temp-play';
-tempPlay.textContent = '▶ Reproducir ambos';
-tempPlay.addEventListener('click', () => {
-  const videos = [stage.video360, stage.videoFlat];
-  const playing = !stage.video360.paused;
-  if (playing) videos.forEach((v) => v.pause());
-  else videos.forEach((v) => void v.play());
-  tempPlay.textContent = playing ? '▶ Reproducir ambos' : '⏸ Pausar ambos';
+// Control único: play/pausa/posición para ambos videos, sincronizados.
+// El convencional es el reloj maestro (y lleva el audio); el 360 se corrige contra él.
+// setupSync publica window.visor.sync y window.visor.controlBar, que usan las notas.
+const { sync, controlBar } = setupSync(stage.video360, stage.videoFlat, stage.controlsSlot);
+
+// Panel para abrir archivos locales o URLs y ajustar el desfase inicial.
+// Se crea después de la sincronización para que el desfase de la URL (?offset=) llegue a sync.
+const sources = new SourcePanel({
+  container: stage.sourcesSlot,
+  video360: stage.video360,
+  videoFlat: stage.videoFlat,
+  sync,
 });
-stage.controlsSlot.appendChild(tempPlay);
+
+// Notas del recorrido, ancladas al tiempo del video 360 y a la dirección de vista.
+// Saltan con sync.seek (traduciendo el desfase) y pintan sus marcadores en la barra de control.
+const notes = attachNotes({ slot: stage.notesSlot, media: stage.video360, other: stage.videoFlat, viewer });
+
+// El desfase viaja dentro del .json de notas: al abrirlo se recupera y al cambiarlo se guarda.
+notes.file.setExtras({
+  get: () => ({ desfase: sources.getOffset() }),
+  apply: (data) => {
+    if (typeof data.desfase === 'number' && Number.isFinite(data.desfase)) sources.setOffset(data.desfase);
+  },
+});
+let lastOffset = sources.getOffset();
+window.addEventListener('visor:offset', (e) => {
+  const s = (e as CustomEvent<{ seconds: number }>).detail.seconds;
+  if (s !== lastOffset) {
+    lastOffset = s;
+    notes.file.touch();
+  }
+});
+
+// Pantalla inicial: elegir los dos videos y el .json de notas (o crear uno nuevo).
+const start = new StartScreen({
+  loadVideo: (kind, file) => sources.loadFile(kind, file),
+  rekeyNotes: () => notes.rekey(),
+  notesFile: notes.file,
+  dismissLabel: HAS_SAMPLES ? 'Ver ejemplo' : undefined,
+});
+document.body.appendChild(start.el);
+const openTrip = document.createElement('button');
+openTrip.type = 'button';
+openTrip.className = 'open-trip';
+openTrip.textContent = 'Abrir recorrido…';
+openTrip.addEventListener('click', () => start.show());
+stage.sourcesSlot.before(openTrip);
+// Se muestra al arrancar salvo que la dirección ya traiga los videos (?v360=…&video=…).
+const params = new URLSearchParams(location.search);
+if (!params.get('v360') && !params.get('video')) start.show();
 
 // Expuesto para depurar desde la consola del navegador.
-Object.assign(window, { visor: { stage, viewer } });
+window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start });
 
-export { stage, viewer };
+export { stage, viewer, sync, controlBar, sources, notes, start };

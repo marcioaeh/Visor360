@@ -19,10 +19,12 @@ export interface Stage {
   sourcesSlot: HTMLElement;
   /** Contenedor para la barra de controles (play/pausa/posición). */
   controlsSlot: HTMLElement;
-  /** Contenedor lateral para el panel de notas. */
+  /** Contenedor del panel de notas (arriba a la derecha). */
   notesSlot: HTMLElement;
 }
 
+/** La versión de un solo .html no lleva videos de ejemplo: se eligen al abrir. */
+export const HAS_SAMPLES = import.meta.env.MODE !== 'single';
 export const SAMPLE_360_URL = `${import.meta.env.BASE_URL}media/ejemplo-360.mp4`;
 export const SAMPLE_FLAT_URL = `${import.meta.env.BASE_URL}media/ejemplo-normal.mp4`;
 
@@ -37,7 +39,7 @@ function createVideo(src: string, label: string): HTMLVideoElement {
   v.preload = 'auto';
   v.loop = false;
   v.setAttribute('aria-label', label);
-  v.src = src;
+  if (src) v.src = src;
   return v;
 }
 
@@ -47,30 +49,28 @@ export function createStage(root: HTMLElement): Stage {
       <h1>Visor 360</h1>
       <div class="slot" id="sources-slot"></div>
     </header>
-    <div class="layout">
-    <main class="panes">
+    <main class="layout">
       <section class="pane pane-360" aria-label="Visor 360">
         <span class="pane-label">360°</span>
         <p class="pane-hint">Arrastra para mirar · rueda o pellizco para zoom</p>
       </section>
+      <aside class="slot" id="notes-slot" aria-label="Notas"></aside>
       <section class="pane pane-flat" aria-label="Video convencional">
         <span class="pane-label">Video</span>
       </section>
     </main>
-    <aside class="slot" id="notes-slot" aria-label="Notas"></aside>
-    </div>
     <footer class="slot" id="controls-slot"></footer>
   `;
 
   const pane360 = root.querySelector<HTMLElement>('.pane-360')!;
   const paneFlat = root.querySelector<HTMLElement>('.pane-flat')!;
 
-  const video360 = createVideo(SAMPLE_360_URL, 'Video 360');
+  const video360 = createVideo(HAS_SAMPLES ? SAMPLE_360_URL : '', 'Video 360');
   video360.classList.add('video-360-source');
   // El video 360 debe estar en el DOM (oculto) para que iOS Safari lo decodifique.
   pane360.appendChild(video360);
 
-  const videoFlat = createVideo(SAMPLE_FLAT_URL, 'Video convencional');
+  const videoFlat = createVideo(HAS_SAMPLES ? SAMPLE_FLAT_URL : '', 'Video convencional');
   videoFlat.classList.add('video-flat');
   paneFlat.appendChild(videoFlat);
 
