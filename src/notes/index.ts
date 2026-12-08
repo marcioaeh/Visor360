@@ -2,9 +2,10 @@ import './notes.css';
 import { NotesStore } from './NotesStore';
 import { NotesPanel } from './NotesPanel';
 import { NotesTimeline } from './NotesTimeline';
+import { NotesFileLink } from './NotesFile';
 import type { Note, NotesHost } from './types';
 
-export { NotesStore, NotesPanel, NotesTimeline };
+export { NotesStore, NotesPanel, NotesTimeline, NotesFileLink };
 export type { Note, NotesHost, ViewDirection } from './types';
 export { formatTime, parseTime, toMarkdown } from './format';
 
@@ -28,12 +29,14 @@ export function mountNotes(opts: MountNotesOptions) {
     else opts.media.currentTime = n.time;
     if (n.view && opts.setView) opts.setView(n.view);
   };
-  const panel = new NotesPanel(store, opts, jump);
+  const file = new NotesFileLink(store);
+  const panel = new NotesPanel(store, opts, jump, file);
   const timeline = new NotesTimeline(store, opts.media, jump, opts.markersEl);
   if (!opts.markersEl) (opts.stripContainer ?? opts.container).appendChild(timeline.el);
   opts.container.appendChild(panel.el);
   return {
     store,
+    file,
     panel,
     timeline,
     destroy() {

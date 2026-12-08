@@ -1,4 +1,5 @@
 import type { NotesStore } from './NotesStore';
+import type { FileStatus, NotesFileLink } from './NotesFile';
 import type { Note, NotesHost, ViewDirection } from './types';
 import { firstLine, formatTime, parseTime, toMarkdown } from './format';
 
@@ -35,11 +36,13 @@ export class NotesPanel {
   private editing: string | null = null;
   private lastActive: string | undefined;
   private unsub: () => void;
+  private unsubFile?: () => void;
 
   constructor(
     private store: NotesStore,
     private host: NotesHost,
     private jump: (note: Note) => void,
+    private file?: NotesFileLink,
   ) {
     this.el = h('section', 'notes-panel');
     this.el.setAttribute('aria-label', 'Notas del recorrido');
@@ -64,10 +67,15 @@ export class NotesPanel {
     this.addBtn.addEventListener('click', () => this.openComposer());
     header.append(tabs, this.addBtn);
 
+    const fileBar = h('div', 'notes-file');
     this.composer = h('form', 'notes-composer');
     this.composer.hidden = true;
     this.body = h('div', 'notes-panel__body');
     this.el.append(header, this.composer, this.body);
+    if (file) {
+      this.el.insertBefore(fileBar, this.composer);
+      this.unsubFile = file.subscribe((st) => this.renderFile(fileBar, st));
+    }
 
     this.unsub = store.subscribe(() => this.render());
     host.media.addEventListener('timeupdate', this.onTime);
@@ -269,27 +277,41 @@ export class NotesPanel {
     const none = notes.length === 0;
     btn('Copiar texto', () => void navigator.clipboard?.writeText(toMarkdown([...notes])), none);
     btn('Descargar .md', () => download(`notas-${this.store.getKey()}.md`, toMarkdown([...notes]), 'text/markdown'), none);
-    btn('Exportar .json', () => download(`notas-${this.store.getKey()}.json`, JSON.stringify(this.store.toFile(), null, 2), 'application/json'), none);
-    btn('Importar .json', () => {
-      const input = h('input');
-      input.type = 'file';
-      input.accept = 'application/json,.json';
-      input.addEventListener('change', async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const n = this.store.importFile(JSON.parse(await file.text()));
-          alert(`Importadas ${n} notas.`);
-        } catch (err) {
-          alert((err as Error).message || 'No se pudo leer el archivo.');
-        }
-      });
-      input.click();
-    });
     this.body.appendChild(io);
   }
 
+  private renderFile(bar: HTMLElement, st: FileStatus): void {
+    const f = this.file!;
+    bar.replaceChildren();
+    bar.dataset.state = st.kind === 'linked' ? st.state : st.kind === 'manual' && st.dirty ? 'dirty' : st.kind;
+    const label = h('span', 'notes-file__label');
+    if (st.kind === 'none') {
+      label.textContent = 'Sin archivo: las notas solo están en este navegador';
+    } else if (st.kind === 'linked') {
+      const state = { saved: 'guardado', saving: 'guardando…', error: `error al guardar${st.error ? `: ${st.error}` : ''}` }[st.state];
+      label.textContent = `📄 ${st.name} · ${state}`;
+    } else {
+      label.textContent = `📄 ${st.name} · ${st.dirty ? 'cambios sin guardar' : 'guardado'}`;
+    }
+    label.title = label.textContent;
+    const actions = h('span', 'notes-file__actions');
+    const b = (text: string, title: string, fn: () => Promise<unknown>, primary = false) => {
+      const el = h('button', primary ? 'notes-btn notes-btn--primary' : 'notes-btn', text);
+      el.type = 'button';
+      el.title = title;
+      el.addEventListener('click', () => {
+        fn().catch((err: Error) => alert(err.message || 'No se pudo leer el archivo.'));
+      });
+      actions.appendChild(el);
+    };
+    b('Abrir…', 'Abrir el archivo de notas de este recorrido', () => f.open());
+    if (st.kind === 'manual') b('Guardar', 'Descargar el archivo de notas actualizado', () => f.saveAs(), st.dirty);
+    else if (st.kind === 'none') b(f.canAutosave ? 'Crear archivo…' : 'Guardar archivo', 'Guardar las notas en un archivo .json junto a los videos', () => f.saveAs());
+    bar.append(label, actions);
+  }
+
   destroy(): void {
+    this.unsubFile?.();
     this.unsub();
     this.host.media.removeEventListener('timeupdate', this.onTime);
     this.host.media.removeEventListener('seeked', this.onTime);

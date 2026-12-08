@@ -24,6 +24,7 @@ stage.controlsSlot.appendChild(tempPlay);
 const notes = attachNotes({ slot: stage.notesSlot, media: stage.video360, other: stage.videoFlat, viewer });
 
 // Expuesto para depurar desde la consola del navegador.
-Object.assign(window, { visor: { stage, viewer, notes } });
+const w = window as unknown as { visor?: object };
+w.visor = Object.assign(w.visor ?? {}, { stage, viewer, notes });
 
 export { stage, viewer, notes };
