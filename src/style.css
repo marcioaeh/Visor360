@@ -1,0 +1,125 @@
+:root {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --panel: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --gap: 12px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; height: 100%; }
+
+#app {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--gap);
+  padding: var(--gap);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  flex-wrap: wrap;
+}
+.topbar h1 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+#sources-slot { flex: 1; }
+
+.layout {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--gap);
+}
+#notes-slot:empty { display: none; }
+
+/* Dos paneles lado a lado; en pantallas estrechas, uno encima del otro. */
+.panes {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+}
+@media (max-width: 800px), (orientation: portrait) {
+  .panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  .layout { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+}
+
+.pane {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.pane-label {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
+
+.pane-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 1;
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.6);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.viewer360-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+.viewer360-canvas.dragging { cursor: grabbing; }
+
+/* El video 360 solo alimenta la textura; se mantiene en el DOM pero invisible. */
+.video-360-source {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.video-flat {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.temp-play {
+  font: inherit;
+  padding: 6px 14px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}

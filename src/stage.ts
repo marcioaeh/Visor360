@@ -1,0 +1,93 @@
+/**
+ * Estructura de la página y punto de acceso compartido.
+ *
+ * Otros módulos (sincronización, carga de videos) usan `getStage()` para
+ * obtener los dos elementos <video> y los contenedores donde montar su UI.
+ * Los videos se crean sin `controls` ni `autoplay`, con `muted` y `playsinline`:
+ * la reproducción la controla la app, no el navegador.
+ */
+export interface Stage {
+  /** Video equirectangular que alimenta la textura del visor 360. No se muestra directamente. */
+  video360: HTMLVideoElement;
+  /** Video convencional, visible en su panel. */
+  videoFlat: HTMLVideoElement;
+  /** Panel donde se dibuja el visor 360 (canvas de Three.js). */
+  pane360: HTMLElement;
+  /** Panel del video convencional. */
+  paneFlat: HTMLElement;
+  /** Contenedor para el panel de carga de videos. */
+  sourcesSlot: HTMLElement;
+  /** Contenedor para la barra de controles (play/pausa/posición). */
+  controlsSlot: HTMLElement;
+  /** Contenedor lateral para el panel de notas. */
+  notesSlot: HTMLElement;
+}
+
+export const SAMPLE_360_URL = `${import.meta.env.BASE_URL}media/ejemplo-360.mp4`;
+export const SAMPLE_FLAT_URL = `${import.meta.env.BASE_URL}media/ejemplo-normal.mp4`;
+
+let stage: Stage | null = null;
+
+function createVideo(src: string, label: string): HTMLVideoElement {
+  const v = document.createElement('video');
+  v.muted = true;
+  v.playsInline = true;
+  v.setAttribute('playsinline', '');
+  v.setAttribute('webkit-playsinline', '');
+  v.preload = 'auto';
+  v.loop = false;
+  v.setAttribute('aria-label', label);
+  v.src = src;
+  return v;
+}
+
+export function createStage(root: HTMLElement): Stage {
+  root.innerHTML = `
+    <header class="topbar">
+      <h1>Visor 360</h1>
+      <div class="slot" id="sources-slot"></div>
+    </header>
+    <div class="layout">
+    <main class="panes">
+      <section class="pane pane-360" aria-label="Visor 360">
+        <span class="pane-label">360°</span>
+        <p class="pane-hint">Arrastra para mirar · rueda o pellizco para zoom</p>
+      </section>
+      <section class="pane pane-flat" aria-label="Video convencional">
+        <span class="pane-label">Video</span>
+      </section>
+    </main>
+    <aside class="slot" id="notes-slot" aria-label="Notas"></aside>
+    </div>
+    <footer class="slot" id="controls-slot"></footer>
+  `;
+
+  const pane360 = root.querySelector<HTMLElement>('.pane-360')!;
+  const paneFlat = root.querySelector<HTMLElement>('.pane-flat')!;
+
+  const video360 = createVideo(SAMPLE_360_URL, 'Video 360');
+  video360.classList.add('video-360-source');
+  // El video 360 debe estar en el DOM (oculto) para que iOS Safari lo decodifique.
+  pane360.appendChild(video360);
+
+  const videoFlat = createVideo(SAMPLE_FLAT_URL, 'Video convencional');
+  videoFlat.classList.add('video-flat');
+  paneFlat.appendChild(videoFlat);
+
+  stage = {
+    video360,
+    videoFlat,
+    pane360,
+    paneFlat,
+    sourcesSlot: root.querySelector<HTMLElement>('#sources-slot')!,
+    controlsSlot: root.querySelector<HTMLElement>('#controls-slot')!,
+    notesSlot: root.querySelector<HTMLElement>('#notes-slot')!,
+  };
+  return stage;
+}
+
+/** Devuelve la estructura ya creada por `createStage`. */
+export function getStage(): Stage {
+  if (!stage) throw new Error('createStage() todavía no se ha llamado');
+  return stage;
+}
