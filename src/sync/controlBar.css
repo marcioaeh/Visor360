@@ -1,0 +1,79 @@
+.sync-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: rgba(16, 18, 24, 0.92);
+  color: #f2f2f2;
+  font: 14px/1.2 system-ui, sans-serif;
+  border-radius: 8px;
+  user-select: none;
+}
+
+.sync-play {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: #f2f2f2;
+  color: #111;
+  font-size: 15px;
+  cursor: pointer;
+  flex: none;
+}
+.sync-play:focus-visible {
+  outline: 2px solid #6aa8ff;
+  outline-offset: 2px;
+}
+
+.sync-track {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 24px;
+}
+
+.sync-range {
+  width: 100%;
+  margin: 0;
+  appearance: none;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #6aa8ff var(--progress, 0%), #555 var(--progress, 0%));
+  cursor: pointer;
+}
+.sync-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+}
+.sync-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.sync-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sync-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sync-status {
+  min-width: 70px;
+  color: #ffcc66;
+  font-size: 12px;
+}
+.sync-bar[data-state='buffering'] .sync-play {
+  opacity: 0.7;
+}

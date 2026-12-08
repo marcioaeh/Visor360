@@ -114,12 +114,3 @@ html, body { margin: 0; height: 100%; }
   object-fit: contain;
 }
 
-.temp-play {
-  font: inherit;
-  padding: 6px 14px;
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-}
