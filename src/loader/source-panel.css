@@ -1,0 +1,81 @@
+/* Desplegable en la cabecera; el panel flota sobre los videos al abrirse. */
+.vs-wrap { position: relative; }
+.vs-summary {
+  display: inline-block;
+  padding: 5px 12px;
+  font: 14px/1.4 system-ui, sans-serif;
+  background: #2c313a;
+  border: 1px solid #4a4f5a;
+  border-radius: 6px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.vs-summary::-webkit-details-marker { display: none; }
+.vs-summary::before { content: '▸ '; }
+.vs-wrap[open] > .vs-summary::before { content: '▾ '; }
+.vs-summary-offset { color: #6aa9ff; font-variant-numeric: tabular-nums; }
+.vs-wrap > .vs-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100dvh - 80px);
+  overflow: auto;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  border: 1px solid #30363d;
+}
+.vs-panel {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  font: 14px/1.4 system-ui, sans-serif;
+  color: #e8e8e8;
+  background: #161b22;
+  border-radius: 8px;
+}
+.vs-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.vs-slot {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 10px;
+  border: 1px dashed #4a4f5a;
+  border-radius: 6px;
+}
+.vs-slot.vs-drop { border-color: #6aa9ff; background: #22303f; }
+.vs-slot-title, .vs-offset-title { font-weight: 600; }
+.vs-url { display: flex; gap: 6px; }
+.vs-url input { flex: 1; min-width: 0; }
+.vs-panel input[type='url'], .vs-panel input[type='text'] {
+  padding: 5px 7px;
+  color: inherit;
+  background: #111317;
+  border: 1px solid #4a4f5a;
+  border-radius: 4px;
+}
+.vs-panel button {
+  padding: 5px 10px;
+  color: inherit;
+  background: #2c313a;
+  border: 1px solid #4a4f5a;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.vs-panel button:hover { background: #363c47; }
+.vs-status { font-size: 13px; color: #a9afba; overflow-wrap: anywhere; }
+.vs-status[data-state='ok'] { color: #8fd18f; }
+.vs-status[data-state='warn'] { color: #e6c35c; }
+.vs-status[data-state='error'] { color: #ff8a80; }
+.vs-offset { display: grid; gap: 8px; }
+.vs-offset-value { font-variant-numeric: tabular-nums; color: #6aa9ff; }
+.vs-offset-slider { width: 100%; }
+.vs-offset-input { width: 9em; font-variant-numeric: tabular-nums; }
+.vs-offset-input.vs-invalid { border-color: #ff8a80 !important; }
+.vs-nudges { display: flex; flex-wrap: wrap; gap: 6px; }
+.vs-help { margin: 0; font-size: 12px; color: #a9afba; }

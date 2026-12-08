@@ -32,3 +32,12 @@ const { video360, videoFlat, controlsSlot, sourcesSlot, notesSlot } = getStage()
 - Los dos videos se crean **sin** `controls` ni `autoplay`, con `muted` y `playsinline`.
 - El `<video>` del 360 se reutiliza siempre: cambiar su `src` actualiza la textura sola.
 - `sourcesSlot` (cabecera), `controlsSlot` (pie) y `notesSlot` (lateral, se oculta si está vacío).
+
+## Cargar tus videos y ajustar el desfase
+
+Pulsa **Cargar videos** en la cabecera:
+
+- **Archivo local**: botón *Abrir archivo…* o arrastra el archivo sobre la casilla del 360 o del convencional. No se sube a ningún sitio: se reproduce desde tu equipo.
+- **URL**: pega el enlace directo al archivo (`.mp4`, `.webm`). Los enlaces de YouTube, Vimeo o Google Drive son páginas, no archivos, y no funcionan. Para el 360 el servidor debe permitir CORS, porque el video se dibuja con WebGL.
+- **Desfase inicial** (segundos, admite `1:02.5`): `convencional = 360 + desfase`. Positivo si el convencional empezó a grabar antes. Ajusta con el deslizador, los botones (±1 s, ±0.1 s, ±1 fotograma) o con *Usar posición actual*: pon los dos videos en el mismo instante (por ejemplo una palmada) y pulsa.
+- **Compartir**: la barra de direcciones guarda `?v360=…&video=…&offset=…` (solo URLs, no archivos locales). *Copiar enlace* la copia.
