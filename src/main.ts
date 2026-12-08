@@ -1,6 +1,7 @@
 import './style.css';
 import { createStage } from './stage';
 import { Viewer360 } from './viewer360/Viewer360';
+import { SourcePanel } from './loader/SourcePanel';
 
 const stage = createStage(document.querySelector<HTMLElement>('#app')!);
 const viewer = new Viewer360(stage.pane360, stage.video360);
@@ -19,7 +20,15 @@ tempPlay.addEventListener('click', () => {
 });
 stage.controlsSlot.appendChild(tempPlay);
 
-// Expuesto para depurar desde la consola del navegador.
-Object.assign(window, { visor: { stage, viewer } });
+// Panel para abrir archivos locales o URLs y ajustar el desfase inicial.
+// El desfase se envía a window.visor.sync (si existe) y como evento "visor:offset".
+const sources = new SourcePanel({
+  container: stage.sourcesSlot,
+  video360: stage.video360,
+  videoFlat: stage.videoFlat,
+});
 
-export { stage, viewer };
+// Expuesto para depurar desde la consola del navegador.
+window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sources });
+
+export { stage, viewer, sources };
