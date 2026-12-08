@@ -19,7 +19,7 @@ export interface Stage {
   sourcesSlot: HTMLElement;
   /** Contenedor para la barra de controles (play/pausa/posición). */
   controlsSlot: HTMLElement;
-  /** Contenedor lateral para el panel de notas. */
+  /** Contenedor del panel de notas (arriba a la derecha). */
   notesSlot: HTMLElement;
 }
 
@@ -47,18 +47,16 @@ export function createStage(root: HTMLElement): Stage {
       <h1>Visor 360</h1>
       <div class="slot" id="sources-slot"></div>
     </header>
-    <div class="layout">
-    <main class="panes">
+    <main class="layout">
       <section class="pane pane-360" aria-label="Visor 360">
         <span class="pane-label">360°</span>
         <p class="pane-hint">Arrastra para mirar · rueda o pellizco para zoom</p>
       </section>
+      <aside class="slot" id="notes-slot" aria-label="Notas"></aside>
       <section class="pane pane-flat" aria-label="Video convencional">
         <span class="pane-label">Video</span>
       </section>
     </main>
-    <aside class="slot" id="notes-slot" aria-label="Notas"></aside>
-    </div>
     <footer class="slot" id="controls-slot"></footer>
   `;
 

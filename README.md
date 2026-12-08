@@ -31,7 +31,7 @@ const { video360, videoFlat, controlsSlot, sourcesSlot, notesSlot } = getStage()
 
 - Los dos videos se crean **sin** `controls` ni `autoplay`, con `muted` y `playsinline`.
 - El `<video>` del 360 se reutiliza siempre: cambiar su `src` actualiza la textura sola.
-- `sourcesSlot` (cabecera), `controlsSlot` (pie) y `notesSlot` (lateral, se oculta si está vacío).
+- `sourcesSlot` (cabecera), `controlsSlot` (pie) y `notesSlot` (arriba a la derecha, sobre el video convencional; se oculta si está vacío).
 
 ## Cargar tus videos y ajustar el desfase
 
