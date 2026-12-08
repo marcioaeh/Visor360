@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { Splitters, clampSizes, gridTemplates } from './Splitters';
+
+function memStorage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() { return m.size; },
+    clear: () => m.clear(),
+    getItem: (k) => m.get(k) ?? null,
+    key: (i) => [...m.keys()][i] ?? null,
+    removeItem: (k) => void m.delete(k),
+    setItem: (k, v) => void m.set(k, v),
+  };
+}
+
+describe('divisores de paneles', () => {
+  it('limita los tamaños y usa valores por defecto si faltan', () => {
+    expect(clampSizes({ x: 5, y: 99 })).toEqual({ x: 20, y: 88 });
+    expect(clampSizes({ x: Number.NaN })).toEqual({ x: 60, y: 50 });
+  });
+
+  it('genera las plantillas del grid en fr', () => {
+    expect(gridTemplates({ x: 70, y: 30 })).toEqual({
+      cols: 'minmax(0, 70fr) var(--gap) minmax(0, 30fr)',
+      rows: 'minmax(0, 30fr) var(--gap) minmax(0, 70fr)',
+    });
+  });
+
+  it('guarda los tamaños, los recupera y se mueve con el teclado', () => {
+    const storage = memStorage();
+    const layout = document.createElement('div');
+    const top = document.createElement('div');
+    const bottom = document.createElement('div');
+    const s = new Splitters(layout, top, bottom, storage);
+    s.setSizes({ x: 72 });
+    s.horizontal.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(s.getSizes()).toEqual({ x: 72, y: 52 });
+    expect(layout.style.getPropertyValue('--split-cols')).toContain('72fr');
+
+    const again = new Splitters(document.createElement('div'), top, bottom, storage);
+    expect(again.getSizes()).toEqual({ x: 72, y: 52 });
+    again.vertical.dispatchEvent(new MouseEvent('dblclick'));
+    expect(again.getSizes().x).toBe(60);
+  });
+});

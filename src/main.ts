@@ -5,9 +5,13 @@ import { setupSync } from './sync';
 import { SourcePanel } from './loader/SourcePanel';
 import { attachNotes } from './notes/attach';
 import { StartScreen } from './start/StartScreen';
+import { Splitters } from './layout/Splitters';
 
 const stage = createStage(document.querySelector<HTMLElement>('#app')!);
 const viewer = new Viewer360(stage.pane360, stage.video360);
+
+// Bordes arrastrables entre los paneles (tamaños guardados en el navegador).
+const splitters = new Splitters(stage.pane360.parentElement!, stage.notesSlot, stage.paneFlat);
 
 // Control único: play/pausa/posición para ambos videos, sincronizados.
 // El convencional es el reloj maestro (y lleva el audio); el 360 se corrige contra él.
@@ -62,6 +66,6 @@ const params = new URLSearchParams(location.search);
 if (!params.get('v360') && !params.get('video')) start.show();
 
 // Expuesto para depurar desde la consola del navegador.
-window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start });
+window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start, splitters });
 
-export { stage, viewer, sync, controlBar, sources, notes, start };
+export { stage, viewer, sync, controlBar, sources, notes, start, splitters };

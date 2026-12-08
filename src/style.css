@@ -35,16 +35,17 @@ html, body { margin: 0; height: 100%; }
 /*
  * Distribución: el 360 ocupa la columna izquierda entera; a la derecha, las notas
  * arriba y el video convencional abajo. Sin notas, el convencional ocupa toda la derecha.
+ * Los divisores (src/layout/Splitters.ts) fijan --split-cols y --split-rows al arrastrarlos.
  */
 .layout {
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: var(--split-cols, minmax(0, 60fr) var(--gap) minmax(0, 40fr));
+  grid-template-rows: var(--split-rows, minmax(0, 50fr) var(--gap) minmax(0, 50fr));
   grid-template-areas:
-    'v360 notes'
-    'v360 flat';
-  gap: var(--gap);
+    'v360 vsplit notes'
+    'v360 vsplit hsplit'
+    'v360 vsplit flat';
 }
 .pane-360 { grid-area: v360; }
 .pane-flat { grid-area: flat; }
@@ -52,18 +53,45 @@ html, body { margin: 0; height: 100%; }
 #notes-slot:empty { display: none; }
 .layout:has(#notes-slot:empty) {
   grid-template-areas:
-    'v360 flat'
-    'v360 flat';
+    'v360 vsplit flat'
+    'v360 vsplit flat'
+    'v360 vsplit flat';
 }
+.layout:has(#notes-slot:empty) .splitter-h { display: none; }
 
-/* En pantallas estrechas: 360, convencional y notas, uno debajo del otro. */
+/* Divisores: una línea fina que se resalta al pasar o arrastrar. */
+.splitter {
+  position: relative;
+  z-index: 2;
+  touch-action: none;
+  outline: none;
+}
+.splitter-v { grid-area: vsplit; cursor: col-resize; }
+.splitter-h { grid-area: hsplit; cursor: row-resize; }
+.splitter::after {
+  content: '';
+  position: absolute;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.15s;
+}
+.splitter-v::after { top: 0; bottom: 0; left: 50%; width: 4px; translate: -50% 0; }
+.splitter-h::after { left: 0; right: 0; top: 50%; height: 4px; translate: 0 -50%; }
+.splitter:hover::after, .splitter:focus-visible::after { background: var(--border); }
+.splitter.is-dragging::after { background: #f2b705; }
+body.is-resizing-x, body.is-resizing-x * { cursor: col-resize !important; user-select: none; }
+body.is-resizing-y, body.is-resizing-y * { cursor: row-resize !important; user-select: none; }
+
+/* En pantallas estrechas: 360, convencional y notas, uno debajo del otro (sin divisores). */
 @media (max-width: 800px), (orientation: portrait) {
-  .layout {
+  .layout,
+  .layout:has(#notes-slot:empty) {
+    gap: var(--gap);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
     grid-template-areas: 'v360' 'flat' 'notes';
   }
-  .layout:has(#notes-slot:empty) { grid-template-areas: 'v360' 'flat' 'notes'; }
+  .splitter { display: none; }
 }
 
 .pane {
