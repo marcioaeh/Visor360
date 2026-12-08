@@ -1,23 +1,12 @@
-/* Mapa de la ruta GPX, superpuesto en la esquina inferior izquierda del visor 360. */
+/* Mapa de la ruta GPX: ocupa su panel (abajo a la derecha). */
 .map-panel {
   position: absolute;
-  left: 8px;
-  bottom: 8px;
-  z-index: 3;
-  width: min(440px, 45%);
-  height: min(340px, 50%);
-  min-width: 200px;
-  min-height: 160px;
+  inset: 0;
   display: grid;
   grid-template-rows: auto 1fr;
-  border: 1px solid var(--border, #30363d);
-  border-radius: 8px;
-  overflow: hidden;
   background: #1c2128;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.5);
 }
 .map-panel[hidden] { display: none; }
-.map-panel.is-large { width: calc(100% - 16px); height: calc(100% - 16px); }
 .map-bar {
   display: flex;
   align-items: center;
@@ -78,14 +67,7 @@
   pointer-events: none;
 }
 .map-notice[hidden] { display: none; }
-.map-reopen {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  z-index: 3;
-  font-size: 0.75rem;
-  background: rgb(0 0 0 / 0.6);
-}
+.map-reopen { padding: 4px 10px; font-size: 0.85rem; }
 .map-reopen[hidden] { display: none; }
 
 /* Marcador de posición: punto + cono hacia donde mira la vista 360 (lo gira MapLibre). */
@@ -106,7 +88,3 @@
   cursor: pointer;
 }
 .map-note:hover, .map-note:focus-visible { transform: scale(1.4); outline: none; }
-
-@media (max-width: 800px), (orientation: portrait) {
-  .map-panel { width: calc(100% - 16px); height: 55%; }
-}

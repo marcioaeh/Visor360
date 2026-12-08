@@ -23,8 +23,10 @@ interface NoteLike {
 }
 
 export interface MapPanelOptions {
-  /** Panel del 360: el mapa se superpone en su esquina inferior izquierda. */
+  /** Panel donde va el mapa (abajo a la derecha). */
   container: HTMLElement;
+  /** Avisa cuando el mapa se muestra u oculta, para ajustar la distribución. */
+  onVisibilityChange?: (visible: boolean) => void;
   video360: HTMLVideoElement;
   sync: SyncLike;
   viewer?: { getView(): { yaw: number; pitch: number }; setView(v: { yaw?: number; pitch?: number }): void };
@@ -36,13 +38,12 @@ export interface MapPanelOptions {
 export type CameraMode = 'drone' | 'top' | 'free';
 const PREFS_KEY = 'visor360.map';
 interface Prefs {
-  large: boolean;
   mode: CameraMode;
   terrain: boolean;
   zoom: number;
   pitch: number;
 }
-const DEFAULT_PREFS: Prefs = { large: false, mode: 'drone', terrain: true, zoom: 17, pitch: 62 };
+const DEFAULT_PREFS: Prefs = { mode: 'drone', terrain: false, zoom: 17, pitch: 62 };
 
 const MODE_LABEL: Record<CameraMode, string> = { drone: 'Dron', top: 'Cenital', free: 'Libre' };
 const MODE_TITLE: Record<CameraMode, string> = {
@@ -139,10 +140,9 @@ export class MapPanel {
       const order: CameraMode[] = ['drone', 'top', 'free'];
       this.setMode(order[(order.indexOf(this.prefs.mode) + 1) % order.length]);
     });
-    this.terrainBtn = this.button('Relieve', 'Relieve 3D del terreno (activar/desactivar)', () => this.setTerrain(!this.prefs.terrain));
-    const size = this.button('⤢', 'Agrandar o achicar el mapa', () => this.setLarge(!this.prefs.large));
+    this.terrainBtn = this.button('Relieve', 'Relieve 3D del terreno (experimental; activar/desactivar)', () => this.setTerrain(!this.prefs.terrain));
     const close = this.button('×', 'Ocultar el mapa', () => this.setVisible(false));
-    bar.append(this.titleEl, offLabel, pick, this.modeBtn, this.terrainBtn, size, close);
+    bar.append(this.titleEl, offLabel, pick, this.modeBtn, this.terrainBtn, close);
 
     this.mapEl = h('div', 'map-canvas');
     this.noticeEl = h('div', 'map-notice');
@@ -154,10 +154,9 @@ export class MapPanel {
     this.reopenBtn.title = 'Mostrar el mapa de la ruta GPX';
     this.reopenBtn.hidden = true;
     this.reopenBtn.addEventListener('click', () => this.setVisible(true));
-    this.reopenBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
 
-    opts.container.append(this.el, this.reopenBtn);
-    this.el.classList.toggle('is-large', this.prefs.large);
+    // El botón para reabrirlo lo coloca main.ts (en la cabecera).
+    opts.container.append(this.el);
     this.refreshButtons();
     new ResizeObserver(() => this.map?.resize()).observe(this.el);
   }
@@ -225,18 +224,12 @@ export class MapPanel {
   setVisible(v: boolean): void {
     this.el.hidden = !v || !this.track;
     this.reopenBtn.hidden = v || !this.track;
+    this.opts.onVisibilityChange?.(!this.el.hidden);
     if (!this.el.hidden) {
       this.map?.resize();
       this.lastKey = '';
       this.start();
     } else this.stop();
-  }
-
-  setLarge(v: boolean): void {
-    this.prefs.large = v;
-    this.el.classList.toggle('is-large', v);
-    this.savePrefs();
-    requestAnimationFrame(() => this.map?.resize());
   }
 
   setMode(m: CameraMode): void {
@@ -251,6 +244,7 @@ export class MapPanel {
     this.savePrefs();
     this.refreshButtons();
     if (this.mapReady) this.map!.setTerrain(on ? { source: 'dem', exaggeration: 1.2 } : null);
+    this.lastKey = '';
   }
 
   private savePrefs(): void {
@@ -501,6 +495,9 @@ export class MapPanel {
       bearing: this.camBearing,
       pitch: mode === 'drone' ? this.prefs.pitch : 0,
       zoom: this.prefs.zoom,
+      // Con relieve, la cámara se coloca a la altura del terreno en la posición
+      // (si no, en zonas altas quedaría por debajo del suelo).
+      elevation: map.getTerrain() ? (map.queryTerrainElevation(lngLat) ?? 0) : 0,
     };
     if (this.flyIn) {
       this.flyIn = false;
