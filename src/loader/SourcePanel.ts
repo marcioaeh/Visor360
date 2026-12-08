@@ -193,6 +193,8 @@ export class SourcePanel {
     slot.urlInput.value = '';
     // Los blob: son del mismo origen; no hace falta CORS.
     slot.video.removeAttribute('crossorigin');
+    // Otros módulos (notas) identifican el video por su nombre; un blob: no lo tiene.
+    slot.video.dataset.name = file.name;
     this.assign(slot, slot.objectUrl, file.name, false);
   }
 
@@ -207,6 +209,7 @@ export class SourcePanel {
     this.releaseObjectUrl(slot);
     slot.remoteUrl = check.url;
     slot.urlInput.value = check.url;
+    delete slot.video.dataset.name;
     // El 360 se dibuja en WebGL: el navegador exige CORS para usarlo como textura.
     if (kind === '360') slot.video.crossOrigin = 'anonymous';
     else slot.video.removeAttribute('crossorigin');
