@@ -1,6 +1,7 @@
 import './style.css';
 import { createStage } from './stage';
 import { Viewer360 } from './viewer360/Viewer360';
+import { attachNotes } from './notes/attach';
 
 const stage = createStage(document.querySelector<HTMLElement>('#app')!);
 const viewer = new Viewer360(stage.pane360, stage.video360);
@@ -19,7 +20,10 @@ tempPlay.addEventListener('click', () => {
 });
 stage.controlsSlot.appendChild(tempPlay);
 
-// Expuesto para depurar desde la consola del navegador.
-Object.assign(window, { visor: { stage, viewer } });
+// Notas del recorrido, ancladas al tiempo del video 360 y a la dirección de vista.
+const notes = attachNotes({ slot: stage.notesSlot, media: stage.video360, other: stage.videoFlat, viewer });
 
-export { stage, viewer };
+// Expuesto para depurar desde la consola del navegador.
+Object.assign(window, { visor: { stage, viewer, notes } });
+
+export { stage, viewer, notes };

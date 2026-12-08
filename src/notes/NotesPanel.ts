@@ -1,0 +1,299 @@
+import type { NotesStore } from './NotesStore';
+import type { Note, NotesHost, ViewDirection } from './types';
+import { firstLine, formatTime, parseTime, toMarkdown } from './format';
+
+type Tab = 'timeline' | 'summary';
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function download(name: string, content: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = h('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Panel de notas: botón para anotar en el momento actual, y dos vistas de lectura:
+ * "Línea de tiempo" (todas las notas en orden, la actual resaltada y siguiendo la reproducción)
+ * y "Resumen" (una línea por nota, con exportar/importar).
+ */
+export class NotesPanel {
+  readonly el: HTMLElement;
+  private tab: Tab = 'timeline';
+  private body: HTMLElement;
+  private composer: HTMLFormElement;
+  private addBtn: HTMLButtonElement;
+  private draft: { time: number; view?: ViewDirection; resume: boolean } | null = null;
+  private editing: string | null = null;
+  private lastActive: string | undefined;
+  private unsub: () => void;
+
+  constructor(
+    private store: NotesStore,
+    private host: NotesHost,
+    private jump: (note: Note) => void,
+  ) {
+    this.el = h('section', 'notes-panel');
+    this.el.setAttribute('aria-label', 'Notas del recorrido');
+
+    const header = h('header', 'notes-panel__header');
+    const tabs = h('div', 'notes-tabs');
+    tabs.setAttribute('role', 'tablist');
+    for (const [id, label] of [
+      ['timeline', 'Línea de tiempo'],
+      ['summary', 'Resumen'],
+    ] as const) {
+      const b = h('button', 'notes-tab', label);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.dataset.tab = id;
+      b.addEventListener('click', () => this.setTab(id));
+      tabs.appendChild(b);
+    }
+    this.addBtn = h('button', 'notes-add');
+    this.addBtn.type = 'button';
+    this.addBtn.title = 'Añadir nota en este momento (tecla N)';
+    this.addBtn.addEventListener('click', () => this.openComposer());
+    header.append(tabs, this.addBtn);
+
+    this.composer = h('form', 'notes-composer');
+    this.composer.hidden = true;
+    this.body = h('div', 'notes-panel__body');
+    this.el.append(header, this.composer, this.body);
+
+    this.unsub = store.subscribe(() => this.render());
+    host.media.addEventListener('timeupdate', this.onTime);
+    host.media.addEventListener('seeked', this.onTime);
+    document.addEventListener('keydown', this.onKey);
+    this.setTab('timeline');
+    this.onTime();
+  }
+
+  setTab(tab: Tab): void {
+    this.tab = tab;
+    for (const b of this.el.querySelectorAll<HTMLElement>('.notes-tab')) {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+    this.render();
+  }
+
+  /** Abre el editor anclado al tiempo (y vista) actual; pausa mientras se escribe. */
+  openComposer(): void {
+    const m = this.host.media;
+    this.draft = { time: m.currentTime, view: this.host.getView?.(), resume: !m.paused };
+    if (!m.paused) m.pause();
+    this.composer.replaceChildren();
+    const label = h('label', 'notes-composer__label', `Nota en ${formatTime(this.draft.time)}`);
+    if (this.draft.view) label.textContent += ' · vista guardada';
+    const ta = h('textarea', 'notes-composer__text');
+    ta.rows = 3;
+    ta.placeholder = 'Escribe la nota… (Enter guarda, Mayús+Enter salto de línea, Esc cancela)';
+    const actions = h('div', 'notes-composer__actions');
+    const cancel = h('button', 'notes-btn', 'Cancelar');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => this.closeComposer());
+    const save = h('button', 'notes-btn notes-btn--primary', 'Guardar');
+    save.type = 'submit';
+    actions.append(cancel, save);
+    this.composer.append(label, ta, actions);
+    this.composer.onsubmit = (e) => {
+      e.preventDefault();
+      const text = ta.value.trim();
+      if (text && this.draft) this.store.add(this.draft.time, text, this.draft.view);
+      this.closeComposer();
+    };
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.composer.requestSubmit();
+      } else if (e.key === 'Escape') {
+        this.closeComposer();
+      }
+    });
+    this.composer.hidden = false;
+    ta.focus();
+  }
+
+  private closeComposer(): void {
+    const resume = this.draft?.resume;
+    this.draft = null;
+    this.composer.hidden = true;
+    this.composer.replaceChildren();
+    if (resume) void this.host.media.play().catch(() => {});
+  }
+
+  private onKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'n' && e.key !== 'N') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault();
+    this.openComposer();
+  };
+
+  private onTime = (): void => {
+    this.addBtn.textContent = `＋ Nota ${formatTime(this.host.media.currentTime)}`;
+    const active = this.store.activeAt(this.host.media.currentTime)?.id;
+    if (active === this.lastActive) return;
+    this.lastActive = active;
+    for (const li of this.body.querySelectorAll<HTMLElement>('[data-id]')) {
+      const on = li.dataset.id === active;
+      li.classList.toggle('is-active', on);
+      if (on && this.tab === 'timeline' && !this.host.media.paused) li.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    }
+  };
+
+  private render(): void {
+    this.lastActive = undefined;
+    if (this.tab === 'timeline') this.renderTimeline();
+    else this.renderSummary();
+    this.onTime();
+  }
+
+  private empty(): HTMLElement {
+    return h('p', 'notes-empty', 'Todavía no hay notas. Pulsa «＋ Nota» o la tecla N durante el recorrido para dejar una.');
+  }
+
+  private timeButton(n: Note): HTMLButtonElement {
+    const b = h('button', 'notes-time', formatTime(n.time));
+    b.type = 'button';
+    b.title = n.view ? 'Ir a este momento y a esta vista' : 'Ir a este momento';
+    b.addEventListener('click', () => this.jump(n));
+    return b;
+  }
+
+  private renderTimeline(): void {
+    const notes = this.store.all();
+    this.body.replaceChildren();
+    if (!notes.length) return void this.body.appendChild(this.empty());
+    const ol = h('ol', 'notes-timeline');
+    for (const n of notes) {
+      const li = h('li', 'notes-item');
+      li.dataset.id = n.id;
+      const meta = h('div', 'notes-item__meta');
+      meta.appendChild(this.timeButton(n));
+      if (n.view) meta.appendChild(h('span', 'notes-view', `◎ ${Math.round(n.view.yaw)}°`));
+      const tools = h('span', 'notes-item__tools');
+      const edit = h('button', 'notes-icon', '✎');
+      edit.type = 'button';
+      edit.title = 'Editar';
+      edit.addEventListener('click', () => {
+        this.editing = n.id;
+        this.render();
+      });
+      const del = h('button', 'notes-icon', '🗑');
+      del.type = 'button';
+      del.title = 'Borrar';
+      del.addEventListener('click', () => {
+        if (confirm(`¿Borrar la nota de ${formatTime(n.time)}?`)) this.store.remove(n.id);
+      });
+      tools.append(edit, del);
+      meta.appendChild(tools);
+      li.appendChild(meta);
+      li.appendChild(this.editing === n.id ? this.editor(n) : h('p', 'notes-item__text', n.text));
+      ol.appendChild(li);
+    }
+    this.body.appendChild(ol);
+  }
+
+  private editor(n: Note): HTMLElement {
+    const f = h('form', 'notes-edit');
+    const time = h('input', 'notes-edit__time');
+    time.value = formatTime(n.time);
+    time.title = 'Tiempo (m:ss)';
+    time.size = 7;
+    const ta = h('textarea', 'notes-composer__text');
+    ta.value = n.text;
+    ta.rows = Math.max(2, n.text.split('\n').length);
+    const actions = h('div', 'notes-composer__actions');
+    const cancel = h('button', 'notes-btn', 'Cancelar');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => {
+      this.editing = null;
+      this.render();
+    });
+    const save = h('button', 'notes-btn notes-btn--primary', 'Guardar');
+    save.type = 'submit';
+    actions.append(cancel, save);
+    f.append(time, ta, actions);
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const t = parseTime(time.value);
+      this.editing = null;
+      this.store.update(n.id, { text: ta.value || n.text, ...(t !== null ? { time: t } : {}) });
+    });
+    setTimeout(() => ta.focus());
+    return f;
+  }
+
+  private renderSummary(): void {
+    const notes = this.store.all();
+    this.body.replaceChildren();
+
+    const stats = h('p', 'notes-stats');
+    if (notes.length) {
+      const span = `entre ${formatTime(notes[0].time)} y ${formatTime(notes[notes.length - 1].time)}`;
+      const d = this.host.media.duration;
+      stats.textContent = `${notes.length} nota${notes.length === 1 ? '' : 's'} ${span}` + (Number.isFinite(d) ? ` · recorrido de ${formatTime(d)}` : '');
+      this.body.appendChild(stats);
+      const ul = h('ul', 'notes-summary');
+      for (const n of notes) {
+        const li = h('li', 'notes-summary__row');
+        li.dataset.id = n.id;
+        li.append(this.timeButton(n), h('span', 'notes-summary__text', firstLine(n.text)));
+        ul.appendChild(li);
+      }
+      this.body.appendChild(ul);
+    } else {
+      this.body.appendChild(this.empty());
+    }
+
+    const io = h('div', 'notes-io');
+    const btn = (label: string, fn: () => void, disabled = false) => {
+      const b = h('button', 'notes-btn', label);
+      b.type = 'button';
+      b.disabled = disabled;
+      b.addEventListener('click', fn);
+      io.appendChild(b);
+    };
+    const none = notes.length === 0;
+    btn('Copiar texto', () => void navigator.clipboard?.writeText(toMarkdown([...notes])), none);
+    btn('Descargar .md', () => download(`notas-${this.store.getKey()}.md`, toMarkdown([...notes]), 'text/markdown'), none);
+    btn('Exportar .json', () => download(`notas-${this.store.getKey()}.json`, JSON.stringify(this.store.toFile(), null, 2), 'application/json'), none);
+    btn('Importar .json', () => {
+      const input = h('input');
+      input.type = 'file';
+      input.accept = 'application/json,.json';
+      input.addEventListener('change', async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        try {
+          const n = this.store.importFile(JSON.parse(await file.text()));
+          alert(`Importadas ${n} notas.`);
+        } catch (err) {
+          alert((err as Error).message || 'No se pudo leer el archivo.');
+        }
+      });
+      input.click();
+    });
+    this.body.appendChild(io);
+  }
+
+  destroy(): void {
+    this.unsub();
+    this.host.media.removeEventListener('timeupdate', this.onTime);
+    this.host.media.removeEventListener('seeked', this.onTime);
+    document.removeEventListener('keydown', this.onKey);
+    this.el.remove();
+  }
+}
