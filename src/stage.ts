@@ -21,6 +21,8 @@ export interface Stage {
   controlsSlot: HTMLElement;
   /** Contenedor del panel de notas (arriba a la derecha). */
   notesSlot: HTMLElement;
+  /** Panel del mapa de la ruta GPX (abajo a la derecha; oculto si no hay ruta). */
+  paneMap: HTMLElement;
 }
 
 /** La versión de un solo .html no lleva videos de ejemplo: se eligen al abrir. */
@@ -58,6 +60,7 @@ export function createStage(root: HTMLElement): Stage {
       <section class="pane pane-flat" aria-label="Video convencional">
         <span class="pane-label">Video</span>
       </section>
+      <section class="pane pane-map" aria-label="Mapa de la ruta" hidden></section>
     </main>
     <footer class="slot" id="controls-slot"></footer>
   `;
@@ -82,6 +85,7 @@ export function createStage(root: HTMLElement): Stage {
     sourcesSlot: root.querySelector<HTMLElement>('#sources-slot')!,
     controlsSlot: root.querySelector<HTMLElement>('#controls-slot')!,
     notesSlot: root.querySelector<HTMLElement>('#notes-slot')!,
+    paneMap: root.querySelector<HTMLElement>('.pane-map')!,
   };
   return stage;
 }

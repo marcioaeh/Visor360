@@ -34,7 +34,8 @@ html, body { margin: 0; height: 100%; }
 
 /*
  * Distribución: el 360 ocupa la columna izquierda entera; a la derecha, las notas
- * arriba y el video convencional abajo. Sin notas, el convencional ocupa toda la derecha.
+ * arriba y el video convencional abajo. Con ruta GPX (.has-map): notas arriba, video
+ * en el medio y mapa abajo. Sin notas, el convencional ocupa toda la derecha.
  * Los divisores (src/layout/Splitters.ts) fijan --split-cols y --split-rows al arrastrarlos.
  */
 .layout {
@@ -49,6 +50,19 @@ html, body { margin: 0; height: 100%; }
 }
 .pane-360 { grid-area: v360; }
 .pane-flat { grid-area: flat; }
+.pane-map { grid-area: map; }
+.pane[hidden] { display: none; }
+.layout.has-map {
+  grid-template-rows: var(--split-rows-map, minmax(0, 30fr) var(--gap) minmax(0, 32fr) var(--gap) minmax(0, 38fr));
+  grid-template-areas:
+    'v360 vsplit notes'
+    'v360 vsplit hsplit'
+    'v360 vsplit flat'
+    'v360 vsplit msplit'
+    'v360 vsplit map';
+}
+.splitter-m { display: none; }
+.layout.has-map .splitter-m { display: block; }
 #notes-slot { grid-area: notes; min-height: 0; min-width: 0; }
 #notes-slot:empty { display: none; }
 .layout:has(#notes-slot:empty) {
@@ -68,6 +82,7 @@ html, body { margin: 0; height: 100%; }
 }
 .splitter-v { grid-area: vsplit; cursor: col-resize; }
 .splitter-h { grid-area: hsplit; cursor: row-resize; }
+.splitter-m { grid-area: msplit; cursor: row-resize; }
 .splitter::after {
   content: '';
   position: absolute;
@@ -76,7 +91,7 @@ html, body { margin: 0; height: 100%; }
   transition: background 0.15s;
 }
 .splitter-v::after { top: 0; bottom: 0; left: 50%; width: 4px; translate: -50% 0; }
-.splitter-h::after { left: 0; right: 0; top: 50%; height: 4px; translate: 0 -50%; }
+.splitter-h::after, .splitter-m::after { left: 0; right: 0; top: 50%; height: 4px; translate: 0 -50%; }
 .splitter:hover::after, .splitter:focus-visible::after { background: var(--border); }
 .splitter.is-dragging::after { background: #f2b705; }
 body.is-resizing-x, body.is-resizing-x * { cursor: col-resize !important; user-select: none; }
@@ -91,7 +106,11 @@ body.is-resizing-y, body.is-resizing-y * { cursor: row-resize !important; user-s
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
     grid-template-areas: 'v360' 'flat' 'notes';
   }
-  .splitter { display: none; }
+  .layout.has-map {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: 'v360' 'flat' 'map' 'notes';
+  }
+  .splitter, .layout.has-map .splitter-m { display: none; }
 }
 
 .pane {

@@ -32,9 +32,14 @@ const sources = new SourcePanel({
 // Saltan con sync.seek (traduciendo el desfase) y pintan sus marcadores en la barra de control.
 const notes = attachNotes({ slot: stage.notesSlot, media: stage.video360, other: stage.videoFlat, viewer });
 
-// Mapa de la ruta .gpx (opcional), sobre el visor 360 y sincronizado con su tiempo.
+// Mapa de la ruta .gpx (opcional), abajo a la derecha y sincronizado con el tiempo del 360.
+// Al mostrarse, la columna derecha pasa a tres filas: notas, video convencional y mapa.
 const map = new MapPanel({
-  container: stage.pane360,
+  container: stage.paneMap,
+  onVisibilityChange: (visible) => {
+    stage.paneMap.hidden = !visible;
+    splitters.setMapPane(visible ? stage.paneMap : null);
+  },
   video360: stage.video360,
   sync,
   viewer,
@@ -78,6 +83,7 @@ openTrip.className = 'open-trip';
 openTrip.textContent = 'Abrir recorrido…';
 openTrip.addEventListener('click', () => start.show());
 stage.sourcesSlot.before(openTrip);
+stage.sourcesSlot.before(map.reopenBtn);
 // Se muestra al arrancar salvo que la dirección ya traiga los videos (?v360=…&video=…).
 const params = new URLSearchParams(location.search);
 if (!params.get('v360') && !params.get('video')) start.show();

@@ -63,9 +63,9 @@ Pulsa **Cargar videos** en la cabecera:
 
 ## Mapa de la ruta (.gpx)
 
-En *Abrir recorrido* elige un `.gpx` (opcional). Aparece un mapa sobre el visor 360 (esquina inferior izquierda; ⤢ lo agranda):
+En *Abrir recorrido* elige un `.gpx` (opcional). El mapa aparece abajo a la derecha: la columna derecha queda con las notas arriba, el video convencional en el medio y el mapa abajo, con bordes que se arrastran. Con × se oculta y el botón *Mapa* de la cabecera lo vuelve a mostrar.
 
-- **Vista de dron**: cámara inclinada detrás de la posición, girando con el rumbo de la marcha, sobre imagen satelital con calles y nombres y relieve 3D. *Vista* cambia entre Dron, Cenital (norte arriba) y Libre; arrastrar el mapa pasa a Libre. Rueda e inclinación se recuerdan.
+- **Vista de dron**: cámara inclinada detrás de la posición, girando con el rumbo de la marcha, sobre imagen satelital con calles y nombres. El botón *Relieve* añade el terreno en 3D (experimental, apagado por defecto). *Vista* cambia entre Dron, Cenital (norte arriba) y Libre; arrastrar el mapa pasa a Libre. Rueda e inclinación se recuerdan.
 - El **marcador** sigue el tiempo del video 360; su **cono** apunta hacia donde mira la vista 360 (se supone que el centro del video 360 mira hacia delante en la marcha). En amarillo, el tramo ya recorrido.
 - **Clic en la ruta** salta a ese momento. Las **notas** aparecen como puntos amarillos: clic para ir a la nota.
 - **Alinear tiempos**: si los puntos traen hora, el primero es el segundo 0 del video 360; si no, se reparten por igual a lo largo del video. Corrige con **Desfase** (s) o con **Fijar aquí**: pausa en un momento reconocible, pulsa y haz clic en el punto de la ruta donde estaba la cámara. El desfase se guarda en el `.json` de notas.
