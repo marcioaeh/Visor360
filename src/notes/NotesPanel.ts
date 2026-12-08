@@ -126,8 +126,8 @@ export class NotesPanel {
     this.render();
   }
 
-  /** Abre el editor anclado al tiempo (y vista) actual; pausa mientras se escribe. `text` lo rellena (p. ej. una medición). */
-  openComposer(opts: { text?: string } = {}): void {
+  /** Abre el editor anclado al tiempo (y vista) actual; pausa mientras se escribe. */
+  openComposer(): void {
     const m = this.host.media;
     const resume = !m.paused;
     if (!m.paused) m.pause();
@@ -207,10 +207,8 @@ export class NotesPanel {
         this.closeComposer();
       }
     });
-    if (opts.text) ta.value = opts.text + ' ';
     this.composer.hidden = false;
     ta.focus();
-    ta.setSelectionRange(ta.value.length, ta.value.length);
   }
 
   /** Captura del 360 y del mapa (lo que esté disponible). */
