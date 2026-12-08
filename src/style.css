@@ -29,7 +29,8 @@ html, body { margin: 0; height: 100%; }
   gap: var(--gap);
   flex-wrap: wrap;
 }
-.topbar h1 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+.topbar h1 { margin: 0; font-size: 1.1rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.app-icon { width: 26px; height: 26px; flex: none; }
 #sources-slot { flex: 1; }
 
 /*
