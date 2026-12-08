@@ -12,7 +12,8 @@ function setCoords(n: Note, c?: NoteCoords): void {
   n.coords = { lat: Math.round(c.lat * 1e7) / 1e7, lon: Math.round(c.lon * 1e7) / 1e7 };
   n.utm = toUtm(c.lat, c.lon);
 }
-import type { Note, ViewDirection } from './types';
+import type { Note, NoteShots, ViewDirection } from './types';
+import { isCategory, NO_CATEGORY } from './categories';
 
 const PREFIX = 'visor360.notes:';
 
@@ -20,6 +21,24 @@ export interface NotesFile {
   app: 'visor360';
   version: 1;
   notes: Note[];
+}
+
+function isShot(v: unknown): v is string {
+  return typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(v);
+}
+
+function validShots(f: unknown): NoteShots | undefined {
+  const o = f as NoteShots | null;
+  if (!o || typeof o !== 'object') return undefined;
+  const out: NoteShots = {};
+  if (isShot(o.v360)) out.v360 = o.v360;
+  if (isShot(o.mapa)) out.mapa = o.mapa;
+  return out.v360 || out.mapa ? out : undefined;
+}
+
+export interface NoteExtras {
+  categoria?: string;
+  fotos?: NoteShots;
 }
 
 function newId(): string {
@@ -36,6 +55,8 @@ export class NotesStore {
   private notes: Note[] = [];
   private listeners = new Set<(notes: readonly Note[]) => void>();
   private key: string;
+  /** Categorías visibles (filtro); null = todas. NO_CATEGORY = notas sin categoría. */
+  private filter: Set<string> | null = null;
 
   constructor(key = 'default', private storage: Storage | null = globalThis.localStorage ?? null) {
     this.key = key;
@@ -58,18 +79,39 @@ export class NotesStore {
     return this.notes;
   }
 
-  add(time: number, text: string, view?: ViewDirection, color?: string, coords?: NoteCoords): Note {
+  /** Notas que pasan el filtro de categorías (todas si no hay filtro). */
+  visible(): readonly Note[] {
+    const f = this.filter;
+    if (!f) return this.notes;
+    return this.notes.filter((n) => f.has(isCategory(n.categoria) ? n.categoria : NO_CATEGORY));
+  }
+
+  getFilter(): ReadonlySet<string> | null {
+    return this.filter;
+  }
+
+  /** Filtra por categorías (null o vacío = todas). No cambia las notas guardadas. */
+  setFilter(ids: Iterable<string> | null): void {
+    const s = ids ? new Set(ids) : null;
+    this.filter = s && s.size ? s : null;
+    this.emit();
+  }
+
+  add(time: number, text: string, view?: ViewDirection, color?: string, coords?: NoteCoords, extras: NoteExtras = {}): Note {
     const now = new Date().toISOString();
     const note: Note = { id: newId(), time: Math.max(0, time), text: text.trim(), createdAt: now, updatedAt: now };
     if (view) note.view = { yaw: view.yaw, pitch: view.pitch };
     if (isColor(color)) note.color = color;
     setCoords(note, coords);
+    if (isCategory(extras.categoria)) note.categoria = extras.categoria;
+    const shots = validShots(extras.fotos);
+    if (shots) note.fotos = shots;
     this.notes.push(note);
     this.commit();
     return note;
   }
 
-  update(id: string, patch: Partial<Pick<Note, 'text' | 'time' | 'view' | 'color' | 'coords'>>): void {
+  update(id: string, patch: Partial<Pick<Note, 'text' | 'time' | 'view' | 'color' | 'coords' | 'categoria' | 'fotos'>>): void {
     const n = this.notes.find((x) => x.id === id);
     if (!n) return;
     if (patch.text !== undefined) n.text = patch.text.trim();
@@ -77,6 +119,15 @@ export class NotesStore {
     if (patch.view !== undefined) n.view = patch.view;
     if (isColor(patch.color)) n.color = patch.color;
     if (patch.coords) setCoords(n, patch.coords);
+    if (patch.categoria !== undefined) {
+      if (isCategory(patch.categoria)) n.categoria = patch.categoria;
+      else delete n.categoria;
+    }
+    if (patch.fotos !== undefined) {
+      const shots = validShots(patch.fotos);
+      if (shots) n.fotos = shots;
+      else delete n.fotos;
+    }
     n.updatedAt = new Date().toISOString();
     this.commit();
   }
@@ -122,6 +173,8 @@ export class NotesStore {
         view: r.view && typeof r.view.yaw === 'number' && typeof r.view.pitch === 'number' ? { yaw: r.view.yaw, pitch: r.view.pitch } : undefined,
         ...(isColor(r.color) ? { color: r.color } : {}),
         ...(validCoords(r.coords) ? { coords: { lat: r.coords.lat, lon: r.coords.lon }, utm: toUtm(r.coords.lat, r.coords.lon) } : {}),
+        ...(isCategory(r.categoria) ? { categoria: r.categoria } : {}),
+        ...(validShots(r.fotos) ? { fotos: validShots(r.fotos) } : {}),
         createdAt: typeof r.createdAt === 'string' ? r.createdAt : now,
         updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : now,
       });
@@ -161,7 +214,15 @@ export class NotesStore {
     try {
       this.storage?.setItem(PREFIX + this.key, JSON.stringify(this.toFile()));
     } catch {
-      /* almacenamiento lleno o bloqueado: las notas siguen en memoria */
+      // Las capturas pueden no caber en el almacenamiento del navegador (≈5 MB): la copia
+      // local se guarda sin ellas; el .json del recorrido sí las lleva.
+      try {
+        const file = this.toFile();
+        for (const n of file.notes) delete n.fotos;
+        this.storage?.setItem(PREFIX + this.key, JSON.stringify(file));
+      } catch {
+        /* almacenamiento lleno o bloqueado: las notas siguen en memoria */
+      }
     }
     this.emit();
   }

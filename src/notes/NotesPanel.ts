@@ -5,6 +5,28 @@ import { firstLine, formatTime, parseTime, toMarkdown } from './format';
 import { notesToDocx } from './docx';
 import { formatDecimal, formatUtm } from './geo';
 import { colorPicker, lastColor, noteColor, rememberColor } from './colors';
+import { categoryById, categorySelect, countByCategory, lastCategory, rememberCategory, NO_CATEGORY } from './categories';
+import { notesToCsv, notesToKml, notesToXlsx, type ExportContext } from './exporters';
+import { buildReport, type ReportMeta } from './report';
+import { showLightbox } from './shots';
+import type { NoteShots } from './types';
+
+const SHOTS_KEY = 'visor360.noteShots';
+const REPORT_KEY = 'visor360.report';
+function shotsEnabled(): boolean {
+  try {
+    return localStorage.getItem(SHOTS_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+function setShotsEnabled(on: boolean): void {
+  try {
+    localStorage.setItem(SHOTS_KEY, on ? '1' : '0');
+  } catch {
+    /* sin almacenamiento */
+  }
+}
 
 type Tab = 'timeline' | 'summary';
 
@@ -35,7 +57,8 @@ export class NotesPanel {
   private body: HTMLElement;
   private composer: HTMLFormElement;
   private addBtn: HTMLButtonElement;
-  private draft: { time: number; view?: ViewDirection; resume: boolean } | null = null;
+  private draft: { time: number; view?: ViewDirection; resume: boolean; shots: Promise<NoteShots | undefined> } | null = null;
+  private filterBar: HTMLElement;
   private editing: string | null = null;
   private lastActive: string | undefined;
   private unsub: () => void;
@@ -73,8 +96,10 @@ export class NotesPanel {
     const fileBar = h('div', 'notes-file');
     this.composer = h('form', 'notes-composer');
     this.composer.hidden = true;
+    this.filterBar = h('div', 'notes-filter');
+    this.filterBar.setAttribute('aria-label', 'Filtrar por tipo');
     this.body = h('div', 'notes-panel__body');
-    this.el.append(header, this.composer, this.body);
+    this.el.append(header, this.composer, this.filterBar, this.body);
     if (file) {
       this.el.insertBefore(fileBar, this.composer);
       this.unsubFile = file.subscribe((st) => this.renderFile(fileBar, st));
@@ -104,16 +129,53 @@ export class NotesPanel {
   /** Abre el editor anclado al tiempo (y vista) actual; pausa mientras se escribe. */
   openComposer(): void {
     const m = this.host.media;
-    this.draft = { time: m.currentTime, view: this.host.getView?.(), resume: !m.paused };
+    const resume = !m.paused;
     if (!m.paused) m.pause();
+    // Capturas en el instante de pulsar: el 360 se lee ya; el mapa, en su siguiente fotograma.
+    const shots = this.takeShots();
+    this.draft = { time: m.currentTime, view: this.host.getView?.(), resume, shots };
     this.composer.replaceChildren();
     const label = h('label', 'notes-composer__label', `Nota en ${formatTime(this.draft.time)}`);
     if (this.draft.view) label.textContent += ' · vista guardada';
     let color = lastColor();
+    let category = lastCategory();
+    const cat0 = categoryById(category);
+    if (cat0) color = cat0.color;
     const colors = colorPicker(color, (c) => {
       color = c;
       rememberColor(c);
       ta.focus();
+    });
+    const catSel = categorySelect(category, (id) => {
+      category = id;
+      rememberCategory(id);
+      const c = categoryById(id);
+      if (c) {
+        color = c.color;
+        colors.querySelector<HTMLButtonElement>(`[data-color="${c.color}"]`)?.click();
+      }
+      ta.focus();
+    });
+    const shotRow = h('div', 'notes-shots notes-shots--draft');
+    let keepShots = shotsEnabled();
+    const shotToggle = h('label', 'notes-shots__toggle');
+    const shotCheck = h('input');
+    shotCheck.type = 'checkbox';
+    shotCheck.checked = keepShots;
+    shotCheck.addEventListener('change', () => {
+      keepShots = shotCheck.checked;
+      setShotsEnabled(keepShots);
+      shotRow.classList.toggle('is-off', !keepShots);
+    });
+    shotToggle.append(shotCheck, document.createTextNode(' Guardar capturas'));
+    shotRow.appendChild(shotToggle);
+    shotRow.classList.toggle('is-off', !keepShots);
+    void shots.then((f) => {
+      if (!f) {
+        shotToggle.title = 'No se pudo capturar la imagen';
+        return;
+      }
+      for (const [k, url] of Object.entries(f)) if (url) shotRow.appendChild(this.thumb(url, k === 'v360' ? 'Vista 360' : 'Mapa'));
     });
     const ta = h('textarea', 'notes-composer__text');
     ta.rows = 3;
@@ -125,12 +187,17 @@ export class NotesPanel {
     const save = h('button', 'notes-btn notes-btn--primary', 'Guardar');
     save.type = 'submit';
     actions.append(cancel, save);
-    this.composer.append(label, colors, ta, actions);
-    this.composer.onsubmit = (e) => {
+    const pickRow = h('div', 'notes-composer__row');
+    pickRow.append(catSel, colors);
+    this.composer.append(label, pickRow, shotRow, ta, actions);
+    this.composer.onsubmit = async (e) => {
       e.preventDefault();
       const text = ta.value.trim();
-      if (text && this.draft) this.store.add(this.draft.time, text, this.draft.view, color, this.host.coordsAt?.(this.draft.time));
+      const d = this.draft;
       this.closeComposer();
+      if (!text || !d) return;
+      const fotos = keepShots ? await d.shots : undefined;
+      this.store.add(d.time, text, d.view, color, this.host.coordsAt?.(d.time), { categoria: category || undefined, fotos });
     };
     ta.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -142,6 +209,39 @@ export class NotesPanel {
     });
     this.composer.hidden = false;
     ta.focus();
+  }
+
+  /** Captura del 360 y del mapa (lo que esté disponible). */
+  private async takeShots(): Promise<NoteShots | undefined> {
+    const out: NoteShots = {};
+    try {
+      const v = this.host.snapshot360?.();
+      if (v) out.v360 = v;
+    } catch {
+      /* sin captura del 360 */
+    }
+    try {
+      const m = await this.host.snapshotMap?.();
+      if (m) out.mapa = m;
+    } catch {
+      /* sin captura del mapa */
+    }
+    return out.v360 || out.mapa ? out : undefined;
+  }
+
+  private thumb(url: string, caption: string): HTMLButtonElement {
+    const b = h('button', 'notes-thumb');
+    b.type = 'button';
+    b.title = `${caption} (clic para ampliar)`;
+    const img = h('img');
+    img.src = url;
+    img.alt = caption;
+    b.appendChild(img);
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showLightbox(url, caption);
+    });
+    return b;
   }
 
   private closeComposer(): void {
@@ -175,6 +275,7 @@ export class NotesPanel {
 
   private render(): void {
     this.lastActive = undefined;
+    this.renderFilter();
     if (this.tab === 'timeline') this.renderTimeline();
     else this.renderSummary();
     this.onTime();
@@ -198,15 +299,16 @@ export class NotesPanel {
   }
 
   private renderTimeline(): void {
-    const notes = this.store.all();
+    const notes = this.store.visible();
     this.body.replaceChildren();
-    if (!notes.length) return void this.body.appendChild(this.empty());
+    if (!notes.length) return void this.body.appendChild(this.store.all().length ? this.emptyFilter() : this.empty());
     const ol = h('ol', 'notes-timeline');
     for (const n of notes) {
       const li = h('li', 'notes-item');
       li.dataset.id = n.id;
       li.style.setProperty('--note-color', noteColor(n));
       const meta = h('div', 'notes-item__meta');
+      meta.appendChild(h('span', 'notes-num', String(this.numberOf(n))));
       meta.appendChild(this.timeButton(n));
       const detail = this.host.noteDetail?.(n);
       if (detail) meta.appendChild(h('span', 'notes-detail', detail));
@@ -228,7 +330,15 @@ export class NotesPanel {
       tools.append(edit, del);
       meta.appendChild(tools);
       li.appendChild(meta);
+      const cat = categoryById(n.categoria);
+      if (cat && this.editing !== n.id) li.appendChild(h('span', 'notes-cat', cat.name));
       li.appendChild(this.editing === n.id ? this.editor(n) : h('p', 'notes-item__text', n.text));
+      if (n.fotos && this.editing !== n.id) {
+        const row = h('div', 'notes-shots');
+        if (n.fotos.v360) row.appendChild(this.thumb(n.fotos.v360, `Nota ${this.numberOf(n)} · vista 360`));
+        if (n.fotos.mapa) row.appendChild(this.thumb(n.fotos.mapa, `Nota ${this.numberOf(n)} · mapa`));
+        li.appendChild(row);
+      }
       if (n.coords && this.editing !== n.id) li.appendChild(this.coordsLine(n));
       ol.appendChild(li);
     }
@@ -254,6 +364,43 @@ export class NotesPanel {
       color = c;
       rememberColor(c);
     });
+    let category = n.categoria ?? NO_CATEGORY;
+    const catSel = categorySelect(category, (id) => {
+      category = id;
+      const c = categoryById(id);
+      if (c) {
+        color = c.color;
+        colors.querySelector<HTMLButtonElement>(`[data-color="${c.color}"]`)?.click();
+      }
+    });
+    // Capturas: se pueden volver a tomar con lo que se ve ahora (p. ej. tras saltar a la nota) o quitar.
+    let fotos: NoteShots | undefined = n.fotos;
+    const shotRow = h('div', 'notes-shots');
+    const paintShots = () => {
+      shotRow.replaceChildren();
+      if (fotos?.v360) shotRow.appendChild(this.thumb(fotos.v360, 'Vista 360'));
+      if (fotos?.mapa) shotRow.appendChild(this.thumb(fotos.mapa, 'Mapa'));
+      const retake = h('button', 'notes-btn notes-btn--small', fotos ? '📷 Capturar de nuevo' : '📷 Capturar ahora');
+      retake.type = 'button';
+      retake.title = 'Guardar lo que se ve ahora en el 360 y en el mapa como capturas de esta nota';
+      retake.addEventListener('click', async () => {
+        retake.disabled = true;
+        fotos = (await this.takeShots()) ?? fotos;
+        paintShots();
+      });
+      shotRow.appendChild(retake);
+      if (fotos) {
+        const drop = h('button', 'notes-btn notes-btn--small', 'Quitar');
+        drop.type = 'button';
+        drop.title = 'Quitar las capturas de esta nota';
+        drop.addEventListener('click', () => {
+          fotos = undefined;
+          paintShots();
+        });
+        shotRow.appendChild(drop);
+      }
+    };
+    paintShots();
     const ta = h('textarea', 'notes-composer__text');
     ta.value = n.text;
     ta.rows = Math.max(2, n.text.split('\n').length);
@@ -267,21 +414,30 @@ export class NotesPanel {
     const save = h('button', 'notes-btn notes-btn--primary', 'Guardar');
     save.type = 'submit';
     actions.append(cancel, save);
-    f.append(time, colors, ta, actions);
+    const pickRow = h('div', 'notes-composer__row');
+    pickRow.append(time, catSel, colors);
+    f.append(pickRow, shotRow, ta, actions);
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const t = parseTime(time.value);
       this.editing = null;
       // Si cambia el tiempo, la posición GPS de la nota se recalcula para el nuevo momento.
       const coords = t !== null && t !== n.time ? this.host.coordsAt?.(t) : undefined;
-      this.store.update(n.id, { text: ta.value || n.text, color, ...(t !== null ? { time: t } : {}), ...(coords ? { coords } : {}) });
+      this.store.update(n.id, {
+        text: ta.value || n.text,
+        color,
+        categoria: category,
+        fotos: fotos ?? {},
+        ...(t !== null ? { time: t } : {}),
+        ...(coords ? { coords } : {}),
+      });
     });
     setTimeout(() => ta.focus());
     return f;
   }
 
   private renderSummary(): void {
-    const notes = this.store.all();
+    const notes = this.store.visible();
     this.body.replaceChildren();
 
     const stats = h('p', 'notes-stats');
@@ -299,15 +455,16 @@ export class NotesPanel {
       const det = this.host.noteDetail?.(n);
       const extra = [det, n.utm ? `UTM ${formatUtm(n.utm)}` : '', n.coords ? formatDecimal(n.coords) : ''].filter(Boolean).join(' · ');
       if (extra) sumText.append(h('small', 'notes-coords', extra));
-      li.append(this.timeButton(n), sumText);
+      li.append(h('span', 'notes-num', String(this.numberOf(n))), this.timeButton(n), sumText);
         ul.appendChild(li);
       }
       this.body.appendChild(ul);
     } else {
-      this.body.appendChild(this.empty());
+      this.body.appendChild(this.store.all().length ? this.emptyFilter() : this.empty());
     }
 
     const io = h('div', 'notes-io');
+    if (this.store.getFilter()) io.appendChild(h('p', 'notes-io__hint', `Se exportan las ${notes.length} notas del filtro.`));
     const btn = (label: string, fn: () => void, disabled = false) => {
       const b = h('button', 'notes-btn', label);
       b.type = 'button';
@@ -316,24 +473,189 @@ export class NotesPanel {
       io.appendChild(b);
     };
     const none = notes.length === 0;
+    btn('Word', () => this.exportWord(), none);
+    btn('Informe PDF', () => this.openReportDialog(), none);
+    btn('Excel', () => this.exportAs('xlsx'), none);
+    btn('CSV', () => this.exportAs('csv'), none);
+    btn('Google Earth (KML)', () => this.exportAs('kml'), none);
     btn('Copiar texto', () => void navigator.clipboard?.writeText(toMarkdown([...notes])), none);
-    btn('Exportar a Word', () => this.exportWord(), none);
-    btn('Descargar .md', () => download(`notas-${this.store.getKey()}.md`, toMarkdown([...notes]), 'text/markdown'), none);
+    btn('.md', () => download(`${this.baseName()}.md`, toMarkdown([...notes]), 'text/markdown'), none);
     this.body.appendChild(io);
   }
 
   /** Descarga las notas como documento de Word (.docx). */
   exportWord(): void {
-    const notes = this.store.all();
+    const notes = this.store.visible();
     const details = this.host.exportDetails?.() ?? [];
+    const filter = this.filterText();
+    if (filter) details.push(`Filtro: ${filter} (${notes.length} de ${this.store.all().length} notas)`);
     details.push(`Exportado el ${new Date().toLocaleString('es')}`);
-    const base = this.file?.getStatus().kind !== 'none' ? (this.file!.getStatus() as { name: string }).name.replace(/\.json$/i, '') : `notas-${this.store.getKey()}`;
-    download(`${base.replace(/[\\/:*?"<>|]+/g, '-')}.docx`, notesToDocx(notes, {
+    download(`${this.baseName()}.docx`, notesToDocx(notes, {
       title: 'Notas del recorrido',
       details,
       noteDetail: this.host.noteDetail,
       noteDetailLabel: this.host.noteDetailLabel,
+      numberOf: (n) => this.numberOf(n),
     }), '');
+  }
+
+  /** Nombre base de los archivos exportados: el del .json de notas, o el del recorrido. */
+  private baseName(): string {
+    const st = this.file?.getStatus();
+    const base = st && st.kind !== 'none' ? st.name.replace(/\.json$/i, '') : `notas-${this.store.getKey()}`;
+    return base.replace(/[\\/:*?"<>|]+/g, '-');
+  }
+
+  /** Número de la nota: su posición en todas las notas (no cambia al filtrar). */
+  numberOf(n: Note): number {
+    return this.store.all().indexOf(n) + 1;
+  }
+
+  private exportContext(): ExportContext {
+    return {
+      numberOf: (n) => this.numberOf(n),
+      pk: this.host.noteDetail,
+      routeLines: this.host.routeLines?.(),
+      title: this.baseName(),
+    };
+  }
+
+  /** Exporta las notas visibles (filtro) a Excel, CSV o Google Earth. */
+  exportAs(kind: 'xlsx' | 'csv' | 'kml'): void {
+    const notes = this.store.visible();
+    const ctx = this.exportContext();
+    const base = this.baseName();
+    if (kind === 'csv') download(`${base}.csv`, notesToCsv(notes, ctx), 'text/csv;charset=utf-8');
+    else if (kind === 'xlsx') download(`${base}.xlsx`, notesToXlsx(notes, ctx), '');
+    else {
+      if (!notes.some((n) => n.coords)) {
+        alert('Las notas no tienen coordenadas: carga la ruta .gpx del recorrido para ubicarlas.');
+        return;
+      }
+      const { data, ext } = notesToKml(notes, ctx, true);
+      download(`${base}.${ext}`, data, '');
+    }
+  }
+
+  private filterText(): string {
+    const f = this.store.getFilter();
+    if (!f) return '';
+    return [...f].map((id) => categoryById(id)?.name ?? 'Sin categoría').join(', ');
+  }
+
+  /** Pide título, proyecto y autor y genera el informe PDF. */
+  openReportDialog(): void {
+    let saved: Partial<ReportMeta> = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(REPORT_KEY) ?? '{}');
+    } catch {
+      /* nada guardado */
+    }
+    const dlg = h('dialog', 'notes-dialog');
+    const form = h('form');
+    form.method = 'dialog';
+    form.appendChild(h('h3', '', 'Informe PDF'));
+    const field = (label: string, value: string, placeholder = '') => {
+      const l = h('label', 'notes-dialog__field', label);
+      const i = h('input');
+      i.value = value;
+      i.placeholder = placeholder;
+      l.appendChild(i);
+      form.appendChild(l);
+      return i;
+    };
+    const titulo = field('Título', saved.titulo || this.baseName(), 'p. ej. Inspección CA-5, tramo norte');
+    const proyecto = field('Proyecto / tramo', saved.proyecto ?? '', 'opcional');
+    const autor = field('Elaborado por', saved.autor ?? '', 'opcional');
+    const satL = h('label', 'notes-dialog__check');
+    const sat = h('input');
+    sat.type = 'checkbox';
+    sat.checked = saved.satelite !== false;
+    satL.append(sat, document.createTextNode(' Fondo satelital en el plano (necesita internet)'));
+    form.appendChild(satL);
+    const n = this.store.visible().length;
+    form.appendChild(h('p', 'notes-dialog__hint', `Portada, plano de la ruta, índice y una ficha por nota (${n} nota${n === 1 ? '' : 's'}${this.store.getFilter() ? ', según el filtro' : ''}).`));
+    const status = h('p', 'notes-dialog__status');
+    form.appendChild(status);
+    const actions = h('div', 'notes-composer__actions');
+    const cancel = h('button', 'notes-btn', 'Cancelar');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => dlg.close());
+    const go = h('button', 'notes-btn notes-btn--primary', 'Crear PDF');
+    go.type = 'submit';
+    actions.append(cancel, go);
+    form.appendChild(actions);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const meta: ReportMeta = { titulo: titulo.value.trim(), proyecto: proyecto.value.trim(), autor: autor.value.trim(), satelite: sat.checked };
+      try {
+        localStorage.setItem(REPORT_KEY, JSON.stringify(meta));
+      } catch {
+        /* sin almacenamiento */
+      }
+      go.disabled = true;
+      status.textContent = 'Preparando el informe…';
+      try {
+        const bytes = await buildReport(this.store.visible(), this.exportContext(), {
+          ...meta,
+          archivos: this.host.reportFiles?.() ?? this.host.exportDetails?.() ?? [],
+          filtro: this.filterText() || undefined,
+        });
+        download(`${this.baseName()}.pdf`, new Blob([bytes as BlobPart], { type: 'application/pdf' }), '');
+        dlg.close();
+      } catch (err) {
+        status.textContent = `No se pudo crear el informe: ${(err as Error).message}`;
+        go.disabled = false;
+      }
+    });
+    dlg.appendChild(form);
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.appendChild(dlg);
+    if (typeof dlg.showModal === 'function') dlg.showModal();
+    else dlg.setAttribute('open', '');
+    titulo.select();
+  }
+
+  /** Conteo por tipo, que sirve también de filtro (clic para ver solo ese tipo); aparece si hay más de un tipo. */
+  private renderFilter(): void {
+    const all = this.store.all();
+    const counts = countByCategory(all);
+    const f = this.store.getFilter();
+    this.filterBar.replaceChildren();
+    this.filterBar.hidden = counts.length < 2 && !f;
+    if (this.filterBar.hidden) return;
+    const chip = (label: string, on: boolean, fn: () => void, color?: string, count?: number) => {
+      const b = h('button', 'notes-chip');
+      b.type = 'button';
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+      if (color) {
+        b.style.setProperty('--note-color', color);
+        b.appendChild(h('span', 'notes-count__dot'));
+      }
+      b.appendChild(document.createTextNode(label));
+      if (count !== undefined) b.appendChild(h('small', '', ` ${count}`));
+      b.addEventListener('click', fn);
+      this.filterBar.appendChild(b);
+    };
+    chip('Todas', !f, () => this.store.setFilter(null), undefined, all.length);
+    for (const c of counts) {
+      chip(c.name, !!f?.has(c.id), () => {
+        const next = new Set(f ?? []);
+        if (next.has(c.id)) next.delete(c.id);
+        else next.add(c.id);
+        this.store.setFilter(next);
+      }, c.color, c.count);
+    }
+  }
+
+  private emptyFilter(): HTMLElement {
+    const p = h('p', 'notes-empty', 'Ninguna nota de este tipo. ');
+    const b = h('button', 'notes-btn notes-btn--small', 'Ver todas');
+    b.type = 'button';
+    b.addEventListener('click', () => this.store.setFilter(null));
+    p.appendChild(b);
+    return p;
   }
 
   private renderFile(bar: HTMLElement, st: FileStatus): void {
@@ -377,18 +699,55 @@ export class NotesPanel {
     b('Abrir…', 'Abrir el archivo de notas de este recorrido', () => f.open());
     if (st.kind === 'manual') b('Guardar', 'Descargar el archivo de notas actualizado', () => f.saveAs(), st.dirty);
     else if (st.kind === 'none') b(f.canAutosave ? 'Crear archivo…' : 'Guardar archivo', 'Guardar las notas en un archivo .json junto a los videos', () => f.saveAs(), !!warning);
-    const word = h('button', 'notes-btn', 'Word');
-    word.type = 'button';
-    word.title = 'Exportar las notas a un documento de Word (.docx)';
-    word.disabled = this.store.all().length === 0;
-    word.addEventListener('click', () => this.exportWord());
-    actions.appendChild(word);
+    actions.appendChild(this.exportMenu());
     bar.append(label, actions);
     if (warning) {
       const w = h('div', 'notes-file__warning', `⚠ ${warning}`);
       w.setAttribute('role', 'alert');
       bar.appendChild(w);
     }
+  }
+
+  /** Botón «Exportar ▾» con Word, PDF, Excel, CSV y Google Earth. */
+  private exportMenu(): HTMLElement {
+    const wrap = h('span', 'notes-menu');
+    const b = h('button', 'notes-btn', 'Exportar ▾');
+    b.type = 'button';
+    b.title = 'Exportar las notas (las del filtro, si hay uno)';
+    b.disabled = this.store.visible().length === 0;
+    b.setAttribute('aria-haspopup', 'menu');
+    const menu = h('div', 'notes-menu__list');
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+    const close = () => {
+      menu.hidden = true;
+      document.removeEventListener('pointerdown', outside, true);
+    };
+    const outside = (e: Event) => {
+      if (!wrap.contains(e.target as Node)) close();
+    };
+    const item = (label: string, hint: string, fn: () => void) => {
+      const it = h('button', 'notes-menu__item');
+      it.type = 'button';
+      it.setAttribute('role', 'menuitem');
+      it.append(h('span', '', label), h('small', '', hint));
+      it.addEventListener('click', () => {
+        close();
+        fn();
+      });
+      menu.appendChild(it);
+    };
+    item('Word (.docx)', 'tabla con capturas', () => this.exportWord());
+    item('Informe PDF', 'portada, plano y fichas', () => this.openReportDialog());
+    item('Excel (.xlsx)', 'PK, UTM y resumen por tipo', () => this.exportAs('xlsx'));
+    item('CSV', 'para Civil 3D u hojas de cálculo', () => this.exportAs('csv'));
+    item('Google Earth (.kmz)', 'puntos, ruta y capturas', () => this.exportAs('kml'));
+    b.addEventListener('click', () => {
+      menu.hidden = !menu.hidden;
+      if (!menu.hidden) document.addEventListener('pointerdown', outside, true);
+    });
+    wrap.append(b, menu);
+    return wrap;
   }
 
   destroy(): void {

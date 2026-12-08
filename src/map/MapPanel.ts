@@ -8,6 +8,7 @@ import { readAxisFile, type KmlAxis } from './kml';
 import { Alignment, formatStation, parseStation } from './chainage';
 import { noteColor } from '../notes/colors';
 import { formatTime } from '../notes/format';
+import { toJpeg } from '../notes/shots';
 
 type GeoJSONFeatureLine = { type: 'Feature'; properties: Record<string, never>; geometry: { type: 'LineString'; coordinates: [number, number][] } };
 
@@ -1080,6 +1081,63 @@ export class MapPanel {
     const sub = h('small', undefined, side);
     this.pkEl.append(sub);
     this.stationBadge.textContent = `PK ${formatStation(r.station)}`;
+  }
+
+  /**
+   * Captura del mapa tal como se ve, con el punto de la posición dibujado encima (los marcadores
+   * son HTML y no salen en el canvas). undefined si el mapa no está visible o no se puede leer.
+   */
+  snapshot(maxW = 560, maxH = 400): Promise<string | undefined> {
+    const map = this.map;
+    if (!map || !this.mapReady || !this.track || this.el.hidden || !this.el.isConnected) return Promise.resolve(undefined);
+    const pos = this.marker?.getLngLat();
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (v: string | undefined) => {
+        if (done) return;
+        done = true;
+        resolve(v);
+      };
+      // El búfer de WebGL solo se puede leer justo después de dibujar: se fuerza un fotograma.
+      map.once('render', () => {
+        try {
+          const canvas = map.getCanvas();
+          const ratio = canvas.width / Math.max(1, canvas.clientWidth || canvas.width);
+          finish(
+            toJpeg(canvas, maxW, maxH, (ctx, scale) => {
+              if (!pos) return;
+              const p = map.project(pos);
+              const x = p.x * ratio * scale;
+              const y = p.y * ratio * scale;
+              ctx.beginPath();
+              ctx.arc(x, y, 7, 0, Math.PI * 2);
+              ctx.fillStyle = '#f2b705';
+              ctx.fill();
+              ctx.lineWidth = 2.5;
+              ctx.strokeStyle = '#0d1117';
+              ctx.stroke();
+            }),
+          );
+        } catch {
+          finish(undefined);
+        }
+      });
+      map.triggerRepaint();
+      setTimeout(() => finish(undefined), 2000);
+    });
+  }
+
+  /** Ruta del GPX y eje de kilometraje en [lon, lat], para el plano del informe y el KML. */
+  routeLines(): { ruta?: [number, number][]; eje?: [number, number][] } {
+    return {
+      ...(this.track ? { ruta: this.track.points.map((p) => [p.lon, p.lat] as [number, number]) } : {}),
+      ...(this.axis ? { eje: this.axis.points.map((p) => [p.lon, p.lat] as [number, number]) } : {}),
+    };
+  }
+
+  /** Nombre del archivo del eje (.kml/.kmz), si hay. */
+  get axisFileName(): string {
+    return this.axis ? this.axisName : '';
   }
 
   destroy(): void {

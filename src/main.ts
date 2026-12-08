@@ -40,6 +40,18 @@ const notes = attachNotes({
   noteDetail: (n) => mapRef?.stationLabel(n.time),
   noteDetailLabel: 'PK',
   coordsAt: (t) => mapRef?.coordsAt(t),
+  // Capturas de cada nota: lo que se ve en el 360 y el mapa con la posición.
+  snapshot360: () => viewer.snapshot(),
+  snapshotMap: async () => mapRef?.snapshot(),
+  routeLines: () => mapRef?.routeLines() ?? {},
+  reportFiles: () => {
+    const out: string[] = [];
+    const v = stage.video360.dataset.name || decodeURIComponent((stage.video360.currentSrc || '').split('/').pop() ?? '');
+    if (v) out.push(`Video 360: ${v}`);
+    if (mapRef?.loaded) out.push(`Ruta GPX: ${mapRef.fileName}`);
+    if (mapRef?.axisFileName) out.push(`Eje de kilometraje: ${mapRef.axisFileName}`);
+    return out;
+  },
 });
 
 // Mapa de la ruta .gpx (opcional), abajo a la derecha y sincronizado con el tiempo del 360.
@@ -53,7 +65,8 @@ const map = new MapPanel({
   video360: stage.video360,
   sync,
   viewer,
-  notes: notes.store,
+  // El mapa muestra solo las notas del filtro por tipo.
+  notes: { all: () => notes.store.visible(), subscribe: (fn) => notes.store.subscribe(() => fn(notes.store.visible())) },
   onChange: () => notes.file.touch(),
   onAxisChange: () => notes.panel.refresh(),
   onTrackChange: () => fillCoords(true),

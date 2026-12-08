@@ -12,7 +12,7 @@ App web que reproduce un video 360 y un video convencional a la vez, sincronizad
    El panel de notas muestra la hora del último guardado; si el navegador pide permiso para modificar el archivo, acéptalo (o pulsa *Permitir guardar*).
 4. Ajusta el desfase en *Cargar videos* (se guarda también en el `.json`).
 5. Opcional: elige también un **`.gpx`** de la ruta del video 360 y verás un mapa satelital en vista de dron sincronizado (ver *Mapa de la ruta*).
-6. Para Word: botón **Word** en el panel de notas (o *Exportar a Word* en *Resumen*). Descarga un `.docx` con tiempo, texto y vista de cada nota.
+6. Para exportar: botón **Exportar ▾** en el panel de notas: Word (`.docx` con capturas), informe PDF, Excel, CSV o Google Earth (`.kmz`).
 
 En Firefox y Safari funciona todo salvo el guardado automático: las notas se guardan con *Guardar archivo*, que descarga el `.json`.
 
@@ -38,7 +38,7 @@ En el visor 360 se mira alrededor arrastrando con el ratón o el dedo; la rueda 
 | `src/main.ts` | Arranque: sincronización, carga de videos, notas y pantalla inicial. |
 | `src/sync/` | Control único y reloj maestro (convencional); el 360 se corrige contra él. |
 | `src/loader/` | Cargar videos locales o por URL y ajustar el desfase. |
-| `src/notes/` | Notas: línea de tiempo, resumen, archivo `.json` y exportación a Word (`docx.ts`). |
+| `src/notes/` | Notas: línea de tiempo, resumen, archivo `.json`, categorías, capturas y exportación a Word (`docx.ts`), Excel/CSV/KML (`exporters.ts`) e informe PDF (`report.ts`, `pdf.ts`). |
 | `src/start/` | Pantalla inicial *Abrir recorrido*. |
 | `src/map/` | Mapa de la ruta `.gpx` (MapLibre): lectura del GPX, posición, rumbo y cámara de dron sincronizados con el 360. |
 | `public/media/` | Videos de ejemplo generados con ffmpeg (12 s, con contador de tiempo en ambos). |
@@ -81,3 +81,6 @@ En *Abrir recorrido* elige un `.gpx` (opcional). El mapa aparece abajo a la dere
 - **Color**: al crear o editar una nota, elige el color de su marca (barra de tiempo, lista y mapa). Las nuevas usan el último color elegido.
 - **Coordenadas**: con un `.gpx` cargado, cada nota guarda dónde se hizo, en grados decimales (WGS84) y en **UTM** (zona automática, p. ej. 16N en Honduras). Se ven en la lista y en el Word, y van en el `.json`. Si corriges el desfase del GPX se recalculan.
 - **Kilometraje (PK)**: en *Abrir recorrido* o con *Eje KML…* en el mapa, carga el `.kml` o `.kmz`: se dibuja todo su contenido (líneas, polígonos y puntos con nombre y sus colores; *Ver KML* lo muestra u oculta) y una de sus líneas es el eje (por defecto la más larga; se cambia en *Eje*). El mapa dibuja el eje con marcas de PK (cada 10 m … 1 km), muestra el PK actual y la distancia lateral al eje, y el PK aparece sobre el 360, en cada nota y en el Word. El botón *PK* enciende o apaga el kilometraje en pantalla (marcas y PK actual; las notas y el Word lo conservan). *Inicio* fija el PK del primer punto (p. ej. `12+350`) y *⇄ Sentido* cuenta desde el otro extremo. Se guarda en el `.json`.
+- **Tipo de nota**: al crearla se elige el tipo (bache, fisura, señalización, drenaje, talud, puente, vegetación, otro), que fija su color. Los chips bajo las pestañas cuentan las notas por tipo y filtran la lista, la barra, el mapa y lo que se exporta.
+- **Capturas**: cada nota guarda una imagen de lo que se veía en el 360 y del mapa con la posición (casilla *Guardar capturas*). Se amplían con un clic, se pueden volver a tomar al editar, van en el `.json`, en el Word, en el PDF y en el `.kmz`.
+- **Exportar**: Excel (`.xlsx`, hoja de notas con filtro y hoja de resumen por tipo), CSV (UTF-8), Google Earth (`.kmz` con puntos por color, ruta, eje y capturas) e **informe PDF** (portada con resumen por tipo, plano de la ruta con las notas numeradas, índice y una ficha por nota). Todos llevan N°, tiempo, PK, tipo, coordenadas y UTM.
