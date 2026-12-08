@@ -2,6 +2,8 @@
 
 App web que reproduce un video 360 y un video convencional a la vez, sincronizados, con notas del recorrido.
 
+📘 **[Guía de uso paso a paso](docs/GUIA.md)**: todas las funciones, con capturas, atajos y problemas frecuentes.
+
 ## Usarla sin instalar nada
 
 1. Descarga **`visor360.html`** de la [última versión](https://github.com/marcioaeh/Visor360/releases/latest).
