@@ -15,6 +15,10 @@ export interface StartScreenDeps {
     pick(): Promise<{ handle?: FileHandle; file: File } | null>;
     attach(p: { handle?: FileHandle; file: File }): Promise<void>;
     saveAs(): Promise<boolean>;
+    /** Pide el permiso de escritura del .json elegido (durante el clic en «Empezar»). */
+    prepare?(p: { handle?: FileHandle; file: File }): Promise<boolean>;
+    /** Vuelve a guardar el .json (tras cargar GPX/eje, que también van dentro). */
+    touch?(): void;
   };
   /** Carga una ruta .gpx (opcional); null la quita. Sin esta función no se ofrece la fila del GPX. */
   loadGpx?(file: File | null): Promise<void>;
@@ -181,8 +185,14 @@ export class StartScreen {
     if (this.flat) this.deps.loadVideo('flat', this.flat);
     this.deps.setFlat?.(!!this.flat);
     this.deps.rekeyNotes();
+    // Primero lo que necesita el clic del usuario (el navegador solo lo permite durante unos
+    // segundos): permiso de escritura del .json elegido, o el diálogo para crear uno nuevo.
+    // Si se hace después de cargar un GPX/KMZ grande, el navegador lo rechaza en silencio.
+    let created = false;
+    if (this.notes) await this.deps.notesFile.prepare?.(this.notes);
+    else if (this.deps.notesFile.canAutosave) created = await this.deps.notesFile.saveAs();
     try {
-      // El GPX va antes que las notas: el .json guarda el desfase de la ruta.
+      // El GPX va antes de leer las notas: el .json guarda el desfase de la ruta.
       if (this.deps.loadGpx) await this.deps.loadGpx(this.gpx);
     } catch (err) {
       this.gpx = null;
@@ -200,8 +210,8 @@ export class StartScreen {
     }
     try {
       if (this.notes) await this.deps.notesFile.attach(this.notes);
-      // Sin .json: crear uno nuevo ahora (el clic en «Empezar» permite abrir el diálogo de guardado).
-      else if (this.deps.notesFile.canAutosave) await this.deps.notesFile.saveAs();
+      // Archivo nuevo: se reescribe con el desfase del GPX y el eje ya cargados.
+      else if (created) this.deps.notesFile.touch?.();
     } catch (err) {
       this.notes = null;
       this.refresh();

@@ -9,6 +9,7 @@ App web que reproduce un video 360 y un video convencional a la vez, sincronizad
 3. En *Abrir recorrido* elige el video 360 y, si quieres, el video convencional y el `.json` de notas.
    Sin video convencional, el 360 marca el tiempo y lleva el sonido, y a la derecha quedan las notas (arriba) y el mapa (abajo).
    Si no eliges ninguno, al pulsar *Empezar* se crea uno nuevo y las notas se guardan solas en él.
+   El panel de notas muestra la hora del último guardado; si el navegador pide permiso para modificar el archivo, acéptalo (o pulsa *Permitir guardar*).
 4. Ajusta el desfase en *Cargar videos* (se guarda también en el `.json`).
 5. Opcional: elige también un **`.gpx`** de la ruta del video 360 y verás un mapa satelital en vista de dron sincronizado (ver *Mapa de la ruta*).
 6. Para Word: botón **Word** en el panel de notas (o *Exportar a Word* en *Resumen*). Descarga un `.docx` con tiempo, texto y vista de cada nota.
