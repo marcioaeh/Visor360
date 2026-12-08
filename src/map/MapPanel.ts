@@ -9,6 +9,7 @@ import { Alignment, formatStation, parseStation } from './chainage';
 import { noteColor } from '../notes/colors';
 import { formatTime } from '../notes/format';
 import { toJpeg } from '../notes/shots';
+import { drawOverlays } from './domOverlay';
 
 type GeoJSONFeatureLine = { type: 'Feature'; properties: Record<string, never>; geometry: { type: 'LineString'; coordinates: [number, number][] } };
 
@@ -1090,7 +1091,6 @@ export class MapPanel {
   snapshot(maxW = 560, maxH = 400): Promise<string | undefined> {
     const map = this.map;
     if (!map || !this.mapReady || !this.track || this.el.hidden || !this.el.isConnected) return Promise.resolve(undefined);
-    const pos = this.marker?.getLngLat();
     return new Promise((resolve) => {
       let done = false;
       const finish = (v: string | undefined) => {
@@ -1098,32 +1098,32 @@ export class MapPanel {
         done = true;
         resolve(v);
       };
-      // El búfer de WebGL solo se puede leer justo después de dibujar: se fuerza un fotograma.
-      map.once('render', () => {
-        try {
-          const canvas = map.getCanvas();
-          const ratio = canvas.width / Math.max(1, canvas.clientWidth || canvas.width);
-          finish(
-            toJpeg(canvas, maxW, maxH, (ctx, scale) => {
-              if (!pos) return;
-              const p = map.project(pos);
-              const x = p.x * ratio * scale;
-              const y = p.y * ratio * scale;
-              ctx.beginPath();
-              ctx.arc(x, y, 7, 0, Math.PI * 2);
-              ctx.fillStyle = '#f2b705';
-              ctx.fill();
-              ctx.lineWidth = 2.5;
-              ctx.strokeStyle = '#0d1117';
-              ctx.stroke();
-            }),
-          );
-        } catch {
-          finish(undefined);
-        }
-      });
-      map.triggerRepaint();
-      setTimeout(() => finish(undefined), 2000);
+      const capture = () => {
+        // El búfer de WebGL solo se puede leer justo después de dibujar: se fuerza un fotograma.
+        map.once('render', () => {
+          try {
+            const canvas = map.getCanvas();
+            const rect = canvas.getBoundingClientRect();
+            const ratio = canvas.width / Math.max(1, rect.width || canvas.width);
+            // Nombres del KML, marcas de PK, notas, posición y PK actual son HTML encima del mapa.
+            const overlays = this.el.querySelectorAll('.maplibregl-marker, .map-pk');
+            finish(toJpeg(canvas, maxW, maxH, (ctx, scale) => drawOverlays(ctx, overlays, rect, ratio * scale)));
+          } catch {
+            finish(undefined);
+          }
+        });
+        map.triggerRepaint();
+      };
+      // Con teselas o etiquetas aún cargando, se espera a que el mapa termine (como mucho 1,5 s).
+      if (map.loaded()) capture();
+      else {
+        const t = setTimeout(capture, 1500);
+        map.once('idle', () => {
+          clearTimeout(t);
+          capture();
+        });
+      }
+      setTimeout(() => finish(undefined), 4000);
     });
   }
 
