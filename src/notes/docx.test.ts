@@ -50,6 +50,18 @@ describe('exportar a Word', () => {
     expect(doc).toContain('>7</w:t>');
   });
 
+  it('en formato de informe lleva portada, plano, índice y fichas', async () => {
+    const blob = notesToDocx(
+      [{ id: 'a', time: 5, text: 'Bache profundo', categoria: 'bache', fotos: { v360: TINY_JPEG }, createdAt: '', updatedAt: '' }],
+      { report: { titulo: 'Inspección CA-5', autor: 'Ing. Prueba', plan: TINY_JPEG } },
+    );
+    const files = unzip(new Uint8Array(await blob.arrayBuffer()));
+    const doc = files['word/document.xml'];
+    for (const t of ['INFORME DE INSPECCIÓN VIAL', 'Inspección CA-5', 'Ing. Prueba', 'Resumen por tipo', 'Plano de la ruta', 'Índice de notas', 'Fichas de notas', 'Nota 1']) expect(doc).toContain(t);
+    expect(doc.match(/w:type="page"/g)).toHaveLength(3);
+    expect(Object.keys(files).filter((f) => f.startsWith('word/media/'))).toEqual(['word/media/plano-1.jpg', 'word/media/nota-1-v360-2.jpg']);
+  });
+
   it('calcula el CRC32 estándar', () => {
     const zip = zipStore([['a.txt', new TextEncoder().encode('123456789')]]);
     expect(new DataView(zip.buffer).getUint32(14, true)).toBe(0xcbf43926);

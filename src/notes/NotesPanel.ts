@@ -7,7 +7,7 @@ import { formatDecimal, formatUtm } from './geo';
 import { colorPicker, lastColor, noteColor, rememberColor } from './colors';
 import { categoryById, categorySelect, countByCategory, lastCategory, rememberCategory, NO_CATEGORY } from './categories';
 import { notesToCsv, notesToKml, notesToXlsx, type ExportContext } from './exporters';
-import { buildReport, type ReportMeta } from './report';
+import { buildReport, renderPlan, type ReportMeta } from './report';
 import { showLightbox } from './shots';
 import type { NoteShots } from './types';
 
@@ -473,9 +473,9 @@ export class NotesPanel {
       io.appendChild(b);
     };
     const none = notes.length === 0;
-    btn('Word', () => this.exportWord(), none);
-    btn('Informe PDF', () => this.openReportDialog(), none);
-    btn('Excel', () => this.exportAs('xlsx'), none);
+    btn('Informe PDF', () => this.openReportDialog('pdf'), none);
+    btn('Word', () => this.openReportDialog('docx'), none);
+    btn('Excel', () => this.openReportDialog('xlsx'), none);
     btn('CSV', () => this.exportAs('csv'), none);
     btn('Google Earth (KML)', () => this.exportAs('kml'), none);
     btn('Copiar texto', () => void navigator.clipboard?.writeText(toMarkdown([...notes])), none);
@@ -544,7 +544,7 @@ export class NotesPanel {
   }
 
   /** Pide título, proyecto y autor y genera el informe PDF. */
-  openReportDialog(): void {
+  openReportDialog(kind: 'pdf' | 'docx' | 'xlsx' = 'pdf'): void {
     let saved: Partial<ReportMeta> = {};
     try {
       saved = JSON.parse(localStorage.getItem(REPORT_KEY) ?? '{}');
@@ -554,7 +554,8 @@ export class NotesPanel {
     const dlg = h('dialog', 'notes-dialog');
     const form = h('form');
     form.method = 'dialog';
-    form.appendChild(h('h3', '', 'Informe PDF'));
+    const label = { pdf: 'Informe PDF', docx: 'Informe en Word', xlsx: 'Informe en Excel' }[kind];
+    form.appendChild(h('h3', '', label));
     const field = (label: string, value: string, placeholder = '') => {
       const l = h('label', 'notes-dialog__field', label);
       const i = h('input');
@@ -574,14 +575,15 @@ export class NotesPanel {
     satL.append(sat, document.createTextNode(' Fondo satelital en el plano (necesita internet)'));
     form.appendChild(satL);
     const n = this.store.visible().length;
-    form.appendChild(h('p', 'notes-dialog__hint', `Portada, plano de la ruta, índice y una ficha por nota (${n} nota${n === 1 ? '' : 's'}${this.store.getFilter() ? ', según el filtro' : ''}).`));
+    const parts = kind === 'xlsx' ? 'Hojas de portada, plano de la ruta, tabla de notas y fichas con capturas' : 'Portada, plano de la ruta, índice y una ficha por nota';
+    form.appendChild(h('p', 'notes-dialog__hint', `${parts} (${n} nota${n === 1 ? '' : 's'}${this.store.getFilter() ? ', según el filtro' : ''}).`));
     const status = h('p', 'notes-dialog__status');
     form.appendChild(status);
     const actions = h('div', 'notes-composer__actions');
     const cancel = h('button', 'notes-btn', 'Cancelar');
     cancel.type = 'button';
     cancel.addEventListener('click', () => dlg.close());
-    const go = h('button', 'notes-btn notes-btn--primary', 'Crear PDF');
+    const go = h('button', 'notes-btn notes-btn--primary', { pdf: 'Crear PDF', docx: 'Crear Word', xlsx: 'Crear Excel' }[kind]);
     go.type = 'submit';
     actions.append(cancel, go);
     form.appendChild(actions);
@@ -596,12 +598,24 @@ export class NotesPanel {
       go.disabled = true;
       status.textContent = 'Preparando el informe…';
       try {
-        const bytes = await buildReport(this.store.visible(), this.exportContext(), {
-          ...meta,
-          archivos: this.host.reportFiles?.() ?? this.host.exportDetails?.() ?? [],
-          filtro: this.filterText() || undefined,
-        });
-        download(`${this.baseName()}.pdf`, new Blob([bytes as BlobPart], { type: 'application/pdf' }), '');
+        const notes = this.store.visible();
+        const ctx = this.exportContext();
+        const full = { ...meta, archivos: this.host.reportFiles?.() ?? this.host.exportDetails?.() ?? [], filtro: this.filterText() || undefined };
+        if (kind === 'pdf') {
+          const bytes = await buildReport(notes, ctx, full);
+          download(`${this.baseName()}.pdf`, new Blob([bytes as BlobPart], { type: 'application/pdf' }), '');
+        } else {
+          const plan = await renderPlan({ ...(ctx.routeLines ?? {}), notes, numberOf: ctx.numberOf }, 1545, 1800, meta.satelite !== false);
+          const report = { ...full, plan };
+          if (kind === 'docx') {
+            download(`${this.baseName()}.docx`, notesToDocx(notes, {
+              noteDetail: this.host.noteDetail,
+              noteDetailLabel: this.host.noteDetailLabel,
+              numberOf: ctx.numberOf,
+              report,
+            }), '');
+          } else download(`${this.baseName()}.xlsx`, notesToXlsx(notes, ctx, report), '');
+        }
         dlg.close();
       } catch (err) {
         status.textContent = `No se pudo crear el informe: ${(err as Error).message}`;
@@ -737,9 +751,9 @@ export class NotesPanel {
       });
       menu.appendChild(it);
     };
-    item('Word (.docx)', 'tabla con capturas', () => this.exportWord());
-    item('Informe PDF', 'portada, plano y fichas', () => this.openReportDialog());
-    item('Excel (.xlsx)', 'PK, UTM y resumen por tipo', () => this.exportAs('xlsx'));
+    item('Informe PDF', 'portada, plano y fichas', () => this.openReportDialog('pdf'));
+    item('Word (.docx)', 'informe editable: portada, plano y fichas', () => this.openReportDialog('docx'));
+    item('Excel (.xlsx)', 'portada, plano, tabla y fichas', () => this.openReportDialog('xlsx'));
     item('CSV', 'para Civil 3D u hojas de cálculo', () => this.exportAs('csv'));
     item('Google Earth (.kmz)', 'puntos, ruta y capturas', () => this.exportAs('kml'));
     b.addEventListener('click', () => {

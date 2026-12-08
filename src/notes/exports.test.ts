@@ -103,6 +103,20 @@ describe('exportar a CSV, Excel y KML', () => {
     expect(new TextDecoder().decode(files['xl/workbook.xml'])).toContain('name="Resumen"');
   });
 
+  it('Excel en formato de informe: portada, plano, notas y fichas con imágenes', async () => {
+    const blob = notesToXlsx(NOTES, CTX, { titulo: 'Inspección CA-5', autor: 'Ing. Prueba', plan: TINY_JPEG });
+    const files = unzipNames(new Uint8Array(await blob.arrayBuffer()));
+    const wb = new TextDecoder().decode(files['xl/workbook.xml']);
+    expect(wb).toContain('<sheet name="Portada" sheetId="1" r:id="rId1"/><sheet name="Plano" sheetId="2" r:id="rId2"/><sheet name="Notas" sheetId="3" r:id="rId3"/><sheet name="Fichas"');
+    expect(wb).toContain('localSheetId="2"');
+    expect(new TextDecoder().decode(files['xl/worksheets/sheet1.xml'])).toContain('Inspección CA-5');
+    // Plano (1 imagen) y fichas (la captura de la nota b).
+    expect(Object.keys(files).filter((f) => f.startsWith('xl/media/'))).toHaveLength(2);
+    expect(new TextDecoder().decode(files['xl/worksheets/sheet4.xml'])).toContain('<drawing r:id="rId1"/>');
+    expect(new TextDecoder().decode(files['xl/drawings/_rels/drawing2.xml.rels'])).toContain('../media/image2.jpg');
+    expect(new TextDecoder().decode(files['[Content_Types].xml'])).toContain('/xl/drawings/drawing2.xml');
+  });
+
   it('KML con puntos coloreados (aabbggrr), PK y ruta; solo notas con coordenadas', async () => {
     const { data, ext } = notesToKml(NOTES, CTX, true);
     expect(ext).toBe('kml'); // la nota con foto no tiene coordenadas: no hay imágenes que empaquetar
