@@ -106,6 +106,11 @@ const setFlat = (present: boolean) => {
 // Si se carga un convencional desde «Cargar videos», vuelve su panel.
 stage.videoFlat.addEventListener('loadedmetadata', () => setFlat(true));
 
+// Avisar antes de cerrar si quedan notas sin guardar en el .json.
+window.addEventListener('beforeunload', (e) => {
+  if (notes.file.hasPending) e.preventDefault();
+});
+
 // Pantalla inicial: elegir los dos videos y el .json de notas (o crear uno nuevo).
 const start = new StartScreen({
   loadVideo: (kind, file) => sources.loadFile(kind, file),

@@ -341,13 +341,25 @@ export class NotesPanel {
     bar.replaceChildren();
     bar.dataset.state = st.kind === 'linked' ? st.state : st.kind === 'manual' && st.dirty ? 'dirty' : st.kind;
     const label = h('span', 'notes-file__label');
+    // Avisos que necesitan al usuario: se muestran en una franja destacada debajo.
+    let warning = '';
+    const time = (d?: Date) => (d ? ` ${d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : '');
     if (st.kind === 'none') {
       label.textContent = 'Sin archivo: las notas solo están en este navegador';
+      warning = f.notice ?? (this.store.all().length ? 'Las notas no se están guardando en ningún archivo .json.' : '');
     } else if (st.kind === 'linked') {
-      const state = { saved: 'guardado', saving: 'guardando…', error: `error al guardar${st.error ? `: ${st.error}` : ''}` }[st.state];
+      const state = {
+        saved: `guardado${time(st.savedAt)}`,
+        saving: 'guardando…',
+        error: 'error al guardar',
+        permission: 'sin permiso para guardar',
+      }[st.state];
       label.textContent = `📄 ${st.name} · ${state}`;
+      if (st.state === 'permission') warning = `El navegador no deja guardar en «${st.name}». Pulsa «Permitir guardar» y acepta el aviso del navegador.`;
+      if (st.state === 'error') warning = `No se pudo guardar en «${st.name}»${st.error ? `: ${st.error}` : ''}. Pulsa «Reintentar».`;
     } else {
       label.textContent = `📄 ${st.name} · ${st.dirty ? 'cambios sin guardar' : 'guardado'}`;
+      if (st.dirty) warning = 'Este navegador no puede guardar solo en el archivo. Pulsa «Guardar» para descargar el .json actualizado (en Chrome o Edge se guarda automáticamente).';
     }
     label.title = label.textContent;
     const actions = h('span', 'notes-file__actions');
@@ -360,9 +372,11 @@ export class NotesPanel {
       });
       actions.appendChild(el);
     };
+    if (st.kind === 'linked' && st.state === 'permission') b('Permitir guardar', 'Dar permiso al navegador para escribir en el archivo de notas', () => f.retry(), true);
+    if (st.kind === 'linked' && st.state === 'error') b('Reintentar', 'Volver a guardar en el archivo de notas', () => f.retry(), true);
     b('Abrir…', 'Abrir el archivo de notas de este recorrido', () => f.open());
     if (st.kind === 'manual') b('Guardar', 'Descargar el archivo de notas actualizado', () => f.saveAs(), st.dirty);
-    else if (st.kind === 'none') b(f.canAutosave ? 'Crear archivo…' : 'Guardar archivo', 'Guardar las notas en un archivo .json junto a los videos', () => f.saveAs());
+    else if (st.kind === 'none') b(f.canAutosave ? 'Crear archivo…' : 'Guardar archivo', 'Guardar las notas en un archivo .json junto a los videos', () => f.saveAs(), !!warning);
     const word = h('button', 'notes-btn', 'Word');
     word.type = 'button';
     word.title = 'Exportar las notas a un documento de Word (.docx)';
@@ -370,6 +384,11 @@ export class NotesPanel {
     word.addEventListener('click', () => this.exportWord());
     actions.appendChild(word);
     bar.append(label, actions);
+    if (warning) {
+      const w = h('div', 'notes-file__warning', `⚠ ${warning}`);
+      w.setAttribute('role', 'alert');
+      bar.appendChild(w);
+    }
   }
 
   destroy(): void {

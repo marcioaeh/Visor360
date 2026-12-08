@@ -138,6 +138,7 @@
 /* Archivo de notas vinculado */
 .notes-file {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
@@ -150,6 +151,18 @@
 .notes-file .notes-btn { padding: 2px 8px; font-size: 12px; }
 .notes-file[data-state='saved'] .notes-file__label { color: var(--notes-fg); }
 .notes-file[data-state='dirty'] .notes-file__label, .notes-file[data-state='error'] .notes-file__label { color: var(--notes-accent); }
+.notes-file__warning {
+  flex-basis: 100%;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgb(248 81 73 / 0.15);
+  border: 1px solid rgb(248 81 73 / 0.5);
+  color: #ffb1ab;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
+}
+.notes-file[data-state='permission'] .notes-file__label, .notes-file[data-state='error'] .notes-file__label { color: #ff7b72; }
 .notes-marker.is-outside { opacity: 0.35; }
 
 /* Color de cada nota */
