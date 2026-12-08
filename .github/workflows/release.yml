@@ -1,0 +1,41 @@
+# Cada vez que cambia main: tests, construye visor360.html y lo publica como
+# versión descargable en Releases (el enlace "última versión" del README).
+name: Publicar visor360.html
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:html
+      - name: Publicar versión
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Visor 360 v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: dist-html/visor360.html
+          body: |
+            Descarga **visor360.html**, guárdalo junto a tus videos y ábrelo con doble clic (Chrome o Edge recomendados).
+
+            - Video 360 y convencional sincronizados con un solo control y desfase ajustable.
+            - Pantalla *Abrir recorrido*: elige los dos videos y el .json de notas (o crea uno nuevo al empezar).
+            - Notas con línea de tiempo y resumen, guardadas solas en el .json (con el desfase).
+            - Exportar notas a Word (.docx).
+
+            En Firefox y Safari las notas se guardan con *Guardar archivo* (descarga el .json).
