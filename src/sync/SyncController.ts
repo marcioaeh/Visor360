@@ -14,6 +14,13 @@
  * Es decir, offset = cuánto va adelantado el convencional respecto al 360.
  * Si la posición del esclavo cae fuera de [0, duración], el esclavo se queda
  * quieto en el borde y el maestro sigue.
+ *
+ * Además: velocidad (setRate), reproducción en reversa (playReverse), avance
+ * cuadro a cuadro (stepFrames) y bucle A-B (setLoop).
+ * Los navegadores no reproducen hacia atrás: en reversa ambos videos quedan en
+ * pausa y el bucle los lleva hacia atrás a saltos (seek), siguiendo un reloj
+ * propio para respetar la velocidad elegida. Cada salto espera a que los dos
+ * videos hayan terminado el anterior, así que siempre muestran el mismo instante.
  */
 
 export type SyncState = 'idle' | 'paused' | 'playing' | 'buffering' | 'ended';
@@ -54,6 +61,9 @@ type Listener = (c: SyncController) => void;
 
 const HAVE_FUTURE_DATA = 3;
 const EPS = 0.001;
+/** Límites de playbackRate que aceptan Chrome, Edge y Firefox. */
+export const MIN_RATE = 0.0625;
+export const MAX_RATE = 16;
 
 const MEDIA_EVENTS = [
   'waiting',
@@ -89,6 +99,15 @@ export class SyncController {
   private solo = false;
   /** Histéresis: una vez corrigiendo, seguir hasta bajar a tolerance/4. */
   private correcting = false;
+  /** Reproducción hacia atrás (a saltos). */
+  private reversing = false;
+  /** Posición del reloj de la reversa y momento de su última actualización. */
+  private revPos = 0;
+  private revLastAt = 0;
+  /** Bucle A-B en la línea temporal del maestro. */
+  private loop: { a: number; b: number } | null = null;
+  /** Duración de un cuadro (s) para el avance cuadro a cuadro. */
+  private frameDur = 1 / 30;
 
   constructor(master?: MediaLike, slave?: MediaLike, options: SyncOptions = {}) {
     this.opts = {
@@ -189,14 +208,93 @@ export class SyncController {
     this.emit();
   }
 
+  /** Velocidad elegida (1 = normal). También vale para la reversa. */
+  get rate(): number {
+    return this.baseRate;
+  }
+
   setRate(rate: number): void {
+    if (!Number.isFinite(rate) || rate <= 0) return;
+    rate = Math.min(MAX_RATE, Math.max(MIN_RATE, rate));
     this.baseRate = rate;
+    this.correcting = false;
     if (this.master) this.master.playbackRate = rate;
     if (this.slave) this.slave.playbackRate = rate;
+    this.emit();
+  }
+
+  /** true mientras reproduce hacia atrás. */
+  get isReversing(): boolean {
+    return this.wantsPlay && this.reversing;
+  }
+
+  /** Duración de un cuadro (s) que usa stepFrames(). */
+  get frameDuration(): number {
+    return this.frameDur;
+  }
+
+  set frameDuration(sec: number) {
+    if (Number.isFinite(sec) && sec > 0.001 && sec < 1) this.frameDur = sec;
+  }
+
+  /** Bucle A-B activo, o null. */
+  getLoop(): { a: number; b: number } | null {
+    return this.loop ? { ...this.loop } : null;
+  }
+
+  /** Repite el tramo [a, b] (tiempo del maestro); null lo quita. */
+  setLoop(a: number | null, b?: number): void {
+    if (a === null || b === undefined || !Number.isFinite(a) || !Number.isFinite(b)) {
+      this.loop = null;
+    } else {
+      const lo = Math.max(0, Math.min(a, b));
+      const hi = Math.max(a, b);
+      this.loop = hi - lo >= 0.05 ? { a: lo, b: hi } : null;
+    }
+    this.emit();
+  }
+
+  /** Reproduce hacia atrás a la velocidad elegida. */
+  playReverse(): void {
+    const m = this.master;
+    if (!m) return;
+    if (!this.reversing) {
+      this.reversing = true;
+      this.revPos = this.currentTime;
+    }
+    this.wantsPlay = true;
+    this.pendingSeek = null;
+    // En el inicio (o del bucle): empezar desde el final.
+    const lo = this.loop ? this.loop.a : 0;
+    const hi = this.loop ? this.loop.b : this.duration;
+    if (this.revPos <= lo + EPS || (this.loop && this.revPos > hi)) this.revPos = hi || this.revPos;
+    this.revLastAt = this.opts.now();
+    this.pauseBoth();
+    this.setState('playing');
+    this.reverseStep(true);
+  }
+
+  /** Alterna reversa / pausa. */
+  toggleReverse(): void {
+    if (this.isReversing) this.pause();
+    else this.playReverse();
+  }
+
+  /** Pausa y avanza (n > 0) o retrocede (n < 0) n cuadros. */
+  stepFrames(n: number): void {
+    if (!this.master) return;
+    const t = this.currentTime;
+    this.pause();
+    this.seek(t + n * this.frameDur);
   }
 
   play(): void {
+    if (this.reversing) this.stopReverse();
     this.wantsPlay = true;
+    if (this.loop && (this.currentTime < this.loop.a - EPS || this.currentTime >= this.loop.b - EPS)) {
+      this.seek(this.loop.a);
+      return;
+    }
     if (this._state === 'ended' || (this.master && this.duration && this.master.currentTime >= this.duration - EPS)) {
       this.seek(0);
       return;
@@ -206,13 +304,14 @@ export class SyncController {
   }
 
   pause(): void {
+    if (this.reversing) this.stopReverse();
     this.wantsPlay = false;
     this.setState('paused');
     this.pauseBoth();
   }
 
   toggle(): void {
-    if (this.wantsPlay) this.pause();
+    if (this.wantsPlay && !this.reversing) this.pause();
     else this.play();
   }
 
@@ -222,6 +321,13 @@ export class SyncController {
     if (!m) return;
     const d = this.duration;
     const target = Math.max(0, d ? Math.min(t, d) : t);
+    if (this.isReversing) {
+      // En reversa: mover su reloj y seguir hacia atrás desde ahí.
+      this.revPos = target;
+      this.revLastAt = this.opts.now();
+      this.reverseStep(true);
+      return;
+    }
     this.pendingSeek = target;
     this.setState(this.wantsPlay ? 'buffering' : 'paused');
     this.pauseBoth();
@@ -250,7 +356,15 @@ export class SyncController {
 
     if (this.pendingSeek !== null && !m.seeking) this.pendingSeek = null;
 
-    if (this._state === 'playing') {
+    if (this.reversing) {
+      if (this.wantsPlay) this.reverseStep(false);
+    } else if (this._state === 'playing') {
+      // Bucle A-B: al llegar a B, volver a A.
+      if (this.loop && m.currentTime >= this.loop.b - EPS && m.currentTime < this.loop.b + 1) {
+        this.seek(this.loop.a);
+        this.emit();
+        return;
+      }
       // ¿Alguno se quedó sin datos? (algunos navegadores no emiten 'waiting')
       if (!this.ready(m) || (this.slaveInRange() && !this.ready(s))) {
         this.enterBuffering();
@@ -264,6 +378,47 @@ export class SyncController {
   }
 
   // ───────────────────────── internos ─────────────────────────
+
+  private stopReverse(): void {
+    this.reversing = false;
+  }
+
+  /**
+   * Un paso de la reversa: avanza el reloj hacia atrás según el tiempo real
+   * transcurrido y, si ambos videos terminaron el salto anterior, salta al nuevo
+   * instante. Si decodificar es lento se saltan cuadros, no se pierde velocidad.
+   */
+  private reverseStep(force: boolean): void {
+    const m = this.master;
+    const s = this.slave;
+    if (!m || !s) return;
+    const now = this.opts.now();
+    const dt = Math.max(0, (now - this.revLastAt) / 1000);
+    this.revLastAt = now;
+    this.revPos -= dt * this.baseRate;
+
+    const lo = this.loop ? this.loop.a : 0;
+    if (this.revPos <= lo + EPS) {
+      if (this.loop) {
+        this.revPos = this.loop.b;
+      } else {
+        // Llegó al inicio: quedarse en 0 en pausa.
+        this.revPos = 0;
+        m.currentTime = 0;
+        this.alignSlave(true);
+        this.reversing = false;
+        this.wantsPlay = false;
+        this.setState('paused');
+        return;
+      }
+    }
+    const busy = m.seeking || (!this.solo && s.seeking);
+    if (!force && busy) return;
+    if (!m.paused) m.pause();
+    if (!s.paused) s.pause();
+    m.currentTime = this.revPos;
+    this.alignSlave(true);
+  }
 
   private slaveTarget(): number {
     return (this.pendingSeek ?? this.master!.currentTime) - this.offset;
@@ -392,6 +547,18 @@ export class SyncController {
     if (!m || !s) return;
     const fromMaster = e.target === m;
 
+    if (this.reversing) {
+      // En reversa los saltos y pausas los provoca el propio bucle: solo importa un cambio de fuente.
+      if (e.type === 'emptied' || e.type === 'loadedmetadata') {
+        this.reversing = false;
+        this.wantsPlay = false;
+        this.setState('paused');
+        if (e.type === 'loadedmetadata') this.alignSlave(true);
+      }
+      this.emit();
+      return;
+    }
+
     switch (e.type) {
       case 'waiting':
       case 'stalled':
@@ -412,7 +579,9 @@ export class SyncController {
         if (this._state === 'buffering') this.tryResume();
         break;
       case 'ended':
-        if (fromMaster) {
+        if (fromMaster && this.loop && this.wantsPlay) {
+          this.seek(this.loop.a);
+        } else if (fromMaster) {
           this.wantsPlay = false;
           this.setState('ended');
           this.pauseBoth();

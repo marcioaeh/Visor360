@@ -129,6 +129,9 @@ export class NotesPanel {
   /** Abre el editor anclado al tiempo (y vista) actual; pausa mientras se escribe. */
   openComposer(): void {
     const m = this.host.media;
+    // En reversa los videos están en pausa y avanzan a saltos: detener la reversa.
+    const sync = (window as unknown as { visor?: { sync?: { isReversing?: boolean; pause(): void } } }).visor?.sync;
+    if (sync?.isReversing) sync.pause();
     const resume = !m.paused;
     if (!m.paused) m.pause();
     // Capturas en el instante de pulsar: el 360 se lee ya; el mapa, en su siguiente fotograma.

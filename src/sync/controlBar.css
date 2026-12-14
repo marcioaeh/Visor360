@@ -77,3 +77,87 @@
 .sync-bar[data-state='buffering'] .sync-play {
   opacity: 0.7;
 }
+
+.sync-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.sync-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid #3a3f4b;
+  border-radius: 6px;
+  background: #23262f;
+  color: #f2f2f2;
+  font: 12px/1 system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sync-btn:hover {
+  background: #2f3340;
+}
+.sync-btn:focus-visible,
+.sync-rate:focus-visible {
+  outline: 2px solid #6aa8ff;
+  outline-offset: 1px;
+}
+.sync-btn.is-active {
+  background: #6aa8ff;
+  border-color: #6aa8ff;
+  color: #111;
+}
+.sync-btn.is-pending {
+  border-color: #ffcc66;
+  color: #ffcc66;
+}
+
+.sync-rate {
+  height: 30px;
+  padding: 0 4px;
+  border: 1px solid #3a3f4b;
+  border-radius: 6px;
+  background: #23262f;
+  color: #f2f2f2;
+  font: 12px system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.sync-rate.is-changed {
+  border-color: #ffcc66;
+  color: #ffcc66;
+}
+
+.sync-track {
+  min-width: 120px;
+}
+
+/* Tramo del bucle A-B sobre la pista. */
+.sync-loop {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  min-width: 2px;
+  background: rgba(255, 204, 102, 0.28);
+  border-left: 2px solid #ffcc66;
+  border-right: 2px solid #ffcc66;
+  pointer-events: none;
+}
+.sync-loop[hidden] {
+  display: none;
+}
+
+/* Ventanas estrechas: la pista pasa a su propia línea. */
+@media (max-width: 760px) {
+  .sync-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sync-track {
+    order: 10;
+    flex-basis: 100%;
+  }
+}
