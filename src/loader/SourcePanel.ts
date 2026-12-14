@@ -50,7 +50,7 @@ function globalSync(): OffsetTarget | undefined {
 }
 
 const LABELS: Record<SlotKind, string> = {
-  '360': 'Video 360°',
+  '360': 'Video principal (360° o normal)',
   flat: 'Video convencional',
 };
 

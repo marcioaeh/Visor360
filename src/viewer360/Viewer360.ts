@@ -9,6 +9,15 @@ export interface ViewState {
   fov: number;
 }
 
+/** Cómo se muestra el video: '360' (equirectangular, se mira alrededor) o 'flat' (plano, normal). */
+export type ViewMode = '360' | 'flat';
+
+/** Un video es 360 (equirectangular) si su proporción es 2:1 (con un pequeño margen). */
+export function looksEquirectangular(width: number, height: number): boolean {
+  if (!width || !height) return true;
+  return Math.abs(width / height - 2) < 0.04;
+}
+
 export interface Viewer360Options {
   /** Campo de visión inicial en grados. */
   fov?: number;
@@ -16,6 +25,8 @@ export interface Viewer360Options {
   maxFov?: number;
   /** Grados que gira la cámara por cada píxel arrastrado (antes de ajustar por zoom). */
   dragSpeed?: number;
+  /** Se llama cuando cambia el modo (360 o plano). */
+  onModeChange?: (mode: ViewMode, manual: boolean) => void;
 }
 
 /**
@@ -24,6 +35,10 @@ export interface Viewer360Options {
  *
  * El elemento <video> se reutiliza siempre: si cambia su `src`, la textura
  * se actualiza sola.
+ *
+ * También muestra videos normales (planos): con cada video nuevo detecta el modo
+ * por su proporción (2:1 = 360) y `setMode` lo fija a mano. En modo plano el video
+ * se ve entero (con bandas si hace falta); rueda o pellizco hacen zoom y arrastrar lo desplaza.
  */
 export class Viewer360 {
   readonly renderer: THREE.WebGLRenderer;
@@ -33,7 +48,18 @@ export class Viewer360 {
   private readonly texture: THREE.VideoTexture;
   private readonly sphere: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   private readonly resizeObserver: ResizeObserver;
-  private readonly opts: Required<Viewer360Options>;
+  private readonly opts: Required<Omit<Viewer360Options, 'onModeChange'>> & Pick<Viewer360Options, 'onModeChange'>;
+
+  /** Modo plano: escena con un rectángulo y cámara ortográfica en píxeles del panel. */
+  private readonly flatScene = new THREE.Scene();
+  private readonly flatCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
+  private readonly plane: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private _mode: ViewMode = '360';
+  private _manual = false;
+  /** Zoom (1 = video entero) y desplazamiento del centro, en píxeles, del modo plano. */
+  private flatZoom = 1;
+  private panX = 0;
+  private panY = 0;
 
   /** Longitud (yaw) y latitud (pitch) de la mirada, en grados. */
   private lon = 0;
@@ -72,6 +98,15 @@ export class Viewer360 {
     this.sphere = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: this.texture }));
     this.scene.add(this.sphere);
 
+    this.plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.texture }));
+    this.flatScene.add(this.plane);
+
+    // Con cada video nuevo se vuelve a detectar el modo por su proporción.
+    video.addEventListener('loadedmetadata', () => {
+      this._manual = false;
+      this.applyMode(looksEquirectangular(video.videoWidth, video.videoHeight) ? '360' : 'flat', false);
+    });
+
     this.bindInput(canvas);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -79,6 +114,41 @@ export class Viewer360 {
     this.resize();
 
     this.renderer.setAnimationLoop(() => this.render());
+  }
+
+  /** Modo actual: '360' o 'flat' (plano). */
+  get mode(): ViewMode {
+    return this._mode;
+  }
+
+  /** true en modo plano (video normal). */
+  get isFlat(): boolean {
+    return this._mode === 'flat';
+  }
+
+  /** true si el modo lo eligió la persona (no la detección automática). */
+  get manualMode(): boolean {
+    return this._manual;
+  }
+
+  /** Fija el modo a mano; queda así hasta que se cargue otro video. `null` vuelve a la detección automática. */
+  setMode(mode: ViewMode | null): void {
+    if (mode === null) {
+      this._manual = false;
+      this.applyMode(looksEquirectangular(this.video.videoWidth, this.video.videoHeight) ? '360' : 'flat', false);
+      return;
+    }
+    this._manual = true;
+    this.applyMode(mode, true);
+  }
+
+  private applyMode(mode: ViewMode, manual: boolean): void {
+    const changed = mode !== this._mode;
+    this._mode = mode;
+    this.flatZoom = 1;
+    this.panX = this.panY = 0;
+    this.container.classList.toggle('is-flat', mode === 'flat');
+    if (changed || manual) this.opts.onModeChange?.(mode, this._manual);
   }
 
   /** Dirección de la vista: `yaw` a izquierda/derecha, `pitch` arriba/abajo, `fov` zoom (grados). */
@@ -137,6 +207,8 @@ export class Viewer360 {
     this.texture.dispose();
     this.sphere.geometry.dispose();
     this.sphere.material.dispose();
+    this.plane.geometry.dispose();
+    this.plane.material.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -147,10 +219,56 @@ export class Viewer360 {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.flatCamera.left = -w / 2;
+    this.flatCamera.right = w / 2;
+    this.flatCamera.top = h / 2;
+    this.flatCamera.bottom = -h / 2;
+    this.flatCamera.updateProjectionMatrix();
+  }
+
+  /** Tamaño en píxeles del video entero dentro del panel (sin zoom). */
+  private fitSize(): { w: number; h: number; cw: number; ch: number } {
+    const { clientWidth: cw, clientHeight: ch } = this.container;
+    const vw = this.video.videoWidth || 16;
+    const vh = this.video.videoHeight || 9;
+    const s = Math.min(cw / vw, ch / vh);
+    return { w: vw * s, h: vh * s, cw, ch };
+  }
+
+  /** Mantiene el video dentro del panel al desplazarlo. */
+  private clampPan(): void {
+    const { w, h, cw, ch } = this.fitSize();
+    const mx = Math.max(0, (w * this.flatZoom - cw) / 2);
+    const my = Math.max(0, (h * this.flatZoom - ch) / 2);
+    this.panX = THREE.MathUtils.clamp(this.panX, -mx, mx);
+    this.panY = THREE.MathUtils.clamp(this.panY, -my, my);
+  }
+
+  /** Zoom del modo plano hacia un punto del panel (coordenadas relativas al centro, y hacia arriba). */
+  private zoomFlat(factor: number, cx = 0, cy = 0): void {
+    const z = THREE.MathUtils.clamp(this.flatZoom * factor, 1, 8);
+    const k = z / this.flatZoom;
+    this.panX = cx - (cx - this.panX) * k;
+    this.panY = cy - (cy - this.panY) * k;
+    this.flatZoom = z;
+    this.clampPan();
+  }
+
+  /** Punto del evento relativo al centro del panel (y hacia arriba), en píxeles. */
+  private centerOffset(e: { clientX: number; clientY: number }): [number, number] {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return [e.clientX - r.left - r.width / 2, -(e.clientY - r.top - r.height / 2)];
   }
 
   private render(): void {
     if (this.disposed) return;
+    if (this.isFlat) {
+      const { w, h } = this.fitSize();
+      this.plane.scale.set(w * this.flatZoom, h * this.flatZoom, 1);
+      this.plane.position.set(this.panX, this.panY, 0);
+      this.renderer.render(this.flatScene, this.flatCamera);
+      return;
+    }
     const phi = THREE.MathUtils.degToRad(90 - this.lat);
     const theta = THREE.MathUtils.degToRad(this.lon);
     // yaw 0 mira al centro del video (-X); yaw positivo gira a la derecha (-Z).
@@ -176,7 +294,17 @@ export class Viewer360 {
       const cur = { x: e.clientX, y: e.clientY };
       this.pointers.set(e.pointerId, cur);
 
-      if (this.pointers.size === 1) {
+      if (this.isFlat) {
+        if (this.pointers.size === 1) {
+          this.panX += cur.x - prev.x;
+          this.panY -= cur.y - prev.y;
+          this.clampPan();
+        } else if (this.pointers.size === 2 && this.pinchStartDist > 0) {
+          const d = this.pinchDistance();
+          this.zoomFlat(d / this.pinchStartDist);
+          this.pinchStartDist = d;
+        }
+      } else if (this.pointers.size === 1) {
         // Más zoom = giro más lento, para que la imagen siga al dedo.
         const speed = this.opts.dragSpeed * (this.camera.fov / this.opts.fov);
         this.lookAt(this.lon - (cur.x - prev.x) * speed, this.lat + (cur.y - prev.y) * speed);
@@ -191,12 +319,23 @@ export class Viewer360 {
       if (this.pointers.size === 0) el.classList.remove('dragging');
     };
     el.addEventListener('pointerup', end);
+    // Doble clic en plano: volver a ver el video entero.
+    el.addEventListener('dblclick', () => {
+      if (!this.isFlat) return;
+      this.flatZoom = 1;
+      this.panX = this.panY = 0;
+    });
     el.addEventListener('pointercancel', end);
 
     el.addEventListener(
       'wheel',
       (e) => {
         e.preventDefault();
+        if (this.isFlat) {
+          const [cx, cy] = this.centerOffset(e);
+          this.zoomFlat(Math.exp(-e.deltaY * 0.002), cx, cy);
+          return;
+        }
         this.fov = this.camera.fov + e.deltaY * 0.05;
       },
       { passive: false },

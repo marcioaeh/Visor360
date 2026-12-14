@@ -16,7 +16,8 @@ interface AttachOptions {
   media: HTMLVideoElement;
   /** Video secundario: su nombre forma parte de la clave de almacenamiento. */
   other?: HTMLVideoElement;
-  viewer?: { getView(): ViewDirection; setView(v: Partial<ViewDirection>): void };
+  /** Visor del video principal; en modo plano (`isFlat`) las notas no guardan dirección de vista. */
+  viewer?: { getView(): ViewDirection; setView(v: Partial<ViewDirection>): void; readonly isFlat?: boolean };
   /** Dato extra por nota (kilometraje) y su título en el Word. */
   noteDetail?: NotesHost['noteDetail'];
   noteDetailLabel?: string;
@@ -79,8 +80,8 @@ export function attachNotes({ slot, media, other, viewer, noteDetail, noteDetail
       if (sync) sync.seek(t + offset());
       else media.currentTime = t;
     },
-    getView: viewer ? () => viewer.getView() : undefined,
-    setView: viewer ? (v) => viewer.setView({ yaw: v.yaw, pitch: v.pitch }) : undefined,
+    getView: viewer ? () => (viewer.isFlat ? undefined : viewer.getView()) : undefined,
+    setView: viewer ? (v) => { if (!viewer.isFlat) viewer.setView({ yaw: v.yaw, pitch: v.pitch }); } : undefined,
     markersEl,
     markersAxis,
     noteDetail,

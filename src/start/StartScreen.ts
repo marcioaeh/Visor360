@@ -77,10 +77,10 @@ export class StartScreen {
 
     const title = h('h2', 'start-title', 'Abrir recorrido');
     title.id = 'start-title';
-    const intro = h('p', 'start-intro', 'Elige el video 360 y, si quieres, el video convencional, las notas (.json), la ruta GPS (.gpx) y el eje (.kml/.kmz).');
+    const intro = h('p', 'start-intro', 'Elige el video principal (360° o normal) y, si quieres, el video convencional, las notas (.json), la ruta GPS (.gpx) y el eje (.kml/.kmz).');
 
     this.rows = {
-      v360: this.row('1', 'Video 360°', 'Elegir video 360…', async () => {
+      v360: this.row('1', 'Video principal (360° o normal)', 'Elegir video…', async () => {
         const f = await pickVideo();
         if (f) this.v360 = f;
         this.refresh();

@@ -36,7 +36,7 @@ export interface MapPanelOptions {
   onVisibilityChange?: (visible: boolean) => void;
   video360: HTMLVideoElement;
   sync: SyncLike;
-  viewer?: { getView(): { yaw: number; pitch: number }; setView(v: { yaw?: number; pitch?: number }): void };
+  viewer?: { getView(): { yaw: number; pitch: number }; setView(v: { yaw?: number; pitch?: number }): void; readonly isFlat?: boolean };
   notes?: { all(): readonly NoteLike[]; subscribe(fn: (n: readonly NoteLike[]) => void): () => void };
   /** Se llama cuando cambia algo que debe guardarse en el .json (desfase del GPX, eje). */
   onChange?: () => void;
@@ -960,7 +960,7 @@ export class MapPanel {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         this.seek360(n.time);
-        if (n.view) this.opts.viewer?.setView({ yaw: n.view.yaw, pitch: n.view.pitch });
+        if (n.view && !this.opts.viewer?.isFlat) this.opts.viewer?.setView({ yaw: n.view.yaw, pitch: n.view.pitch });
       });
       this.noteMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([p.lon, p.lat]).addTo(this.map));
     }

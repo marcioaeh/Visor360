@@ -10,7 +10,7 @@ const APP_ICON = APP_ICON_RAW.replace('<svg ', '<svg class="app-icon" aria-hidde
  * la reproducción la controla la app, no el navegador.
  */
 export interface Stage {
-  /** Video equirectangular que alimenta la textura del visor 360. No se muestra directamente. */
+  /** Video principal: equirectangular (360) o normal (plano); alimenta la textura del visor. No se muestra directamente. */
   video360: HTMLVideoElement;
   /** Video convencional, visible en su panel. */
   videoFlat: HTMLVideoElement;
@@ -55,8 +55,8 @@ export function createStage(root: HTMLElement): Stage {
       <div class="slot" id="sources-slot"></div>
     </header>
     <main class="layout">
-      <section class="pane pane-360" aria-label="Visor 360">
-        <span class="pane-label">360°</span>
+      <section class="pane pane-360" aria-label="Video principal">
+        <button type="button" class="pane-label view-mode-btn" title="Cambiar entre video 360° y video normal (plano)">360°</button>
         <p class="pane-hint">Arrastra para mirar · rueda o pellizco para zoom</p>
       </section>
       <aside class="slot" id="notes-slot" aria-label="Notas"></aside>

@@ -43,7 +43,7 @@ Haz doble clic en `visor360.html`. Se abre en el navegador predeterminado; si no
 
 | Archivo | ¿Obligatorio? | Para qué sirve |
 | --- | --- | --- |
-| Video 360° (`.mp4`, `.webm`, `.mov`…) en formato equirectangular | Sí | El video principal. Marca el tiempo y lleva el sonido. |
+| Video principal (`.mp4`, `.webm`, `.mov`…): 360° equirectangular **o normal** | Sí | Marca el tiempo y lleva el sonido. Si es 360° se mira alrededor; si es normal, se ve como un video corriente. |
 | Video convencional (plano) | No | Un segundo video sincronizado con el 360 (por ejemplo, una cámara frontal). |
 | Notas (`.json`) | No | El archivo donde se guardan las notas. Si no lo eliges, se crea uno nuevo. |
 | Ruta GPS (`.gpx`) | No | Activa el mapa satelital, las coordenadas de cada nota y el kilometraje. |
@@ -57,7 +57,7 @@ Al abrir la aplicación aparece la ventana **Abrir recorrido**. Más tarde puede
 
 ![Ventana Abrir recorrido con los archivos elegidos](img/01-abrir-recorrido.jpg)
 
-1. **Video 360°**: pulsa *Elegir video 360…* y selecciona el video. Es el único obligatorio; hasta que lo elijas, *Empezar* está desactivado.
+1. **Video principal (360° o normal)**: pulsa *Elegir video…* y selecciona el video. Puede ser un 360° o un video normal (ver 3.1). Es el único obligatorio; hasta que lo elijas, *Empezar* está desactivado.
 2. **Video convencional** (opcional): *Elegir video…*. Si no eliges ninguno, la pantalla queda solo con el 360, las notas y el mapa.
 3. **Notas (.json)** (opcional): *Abrir notas existentes…* para continuar un trabajo anterior. Si no eliges ninguno, al pulsar *Empezar* el navegador te pedirá dónde **crear** un archivo nuevo: guárdalo en la carpeta del recorrido.
 4. **Ruta GPS (.gpx)** (opcional): *Elegir .gpx…*.
@@ -67,7 +67,7 @@ Cada fila elegida se marca en verde con el nombre del archivo. Pulsa **Empezar**
 
 > **Permiso de guardado.** Al pulsar *Empezar* con un `.json` existente, Chrome o Edge preguntan si la página puede **modificar** ese archivo. Acepta (*Editar archivo* / *Permitir*): sin ese permiso las notas no se guardan en el archivo. Si lo rechazaste, pulsa luego *Permitir guardar* en el panel de notas.
 
-El `.json` guarda, además de las notas, el desfase entre videos, el desfase del GPX y los ajustes del eje (inicio, sentido, intervalo y línea elegida). Al abrirlo otra vez, todo vuelve como estaba. El `.gpx` y el `.kml` hay que volver a elegirlos en cada sesión.
+El `.json` guarda, además de las notas, el modo del video principal si lo cambiaste a mano, el desfase entre videos, el desfase del GPX y los ajustes del eje (inicio, sentido, intervalo y línea elegida). Al abrirlo otra vez, todo vuelve como estaba. El `.gpx` y el `.kml` hay que volver a elegirlos en cada sesión.
 
 ---
 
@@ -76,18 +76,32 @@ El `.json` guarda, además de las notas, el desfase entre videos, el desfase del
 ![Pantalla principal: video 360 a la izquierda, notas arriba a la derecha y mapa abajo a la derecha](img/02-pantalla-principal.jpg)
 
 - **Cabecera**: *Abrir recorrido…*, *Cargar videos* (cambiar videos y desfase) y *Mapa* (vuelve a mostrar el mapa si lo ocultaste).
-- **Izquierda, visor 360°**: arrastra con el ratón (o el dedo) para mirar alrededor; la rueda (o el pellizco) acerca y aleja. Arriba se ve el PK actual si hay eje cargado.
+- **Izquierda, video principal**: si es 360°, arrastra con el ratón (o el dedo) para mirar alrededor; la rueda (o el pellizco) acerca y aleja. Si es un video normal, se ve entero (ver 3.1). Arriba se ve el PK actual si hay eje cargado.
 - **Derecha arriba, notas**: lista de notas, archivo `.json`, filtros y exportación.
 - **Derecha abajo, mapa**: la ruta GPX con la posición del momento actual.
 - **Pie, barra de reproducción**: un único control para todo, con las marcas de color de las notas.
 
-### 3.1 Con video convencional
+### 3.1 Video 360° o video normal
+
+El panel de la izquierda reproduce tanto videos 360° como videos normales (planos). Al cargar un video, el visor lo reconoce solo por su forma: los 360° equirectangulares son el doble de anchos que de altos (2:1, por ejemplo 3840×1920); cualquier otro (16:9, 4:3, vertical…) se muestra como video normal.
+
+La etiqueta de la esquina superior izquierda del panel indica el modo: **360°** o **▭ Normal**. Si la detección se equivoca, **haz clic en la etiqueta** para cambiar de modo. El cambio dura hasta que cargues otro video y se guarda en el `.json`.
+
+Con un video normal:
+
+- se ve entero, con bandas negras si no ocupa todo el panel;
+- la rueda (o el pellizco) acerca y aleja hacia el puntero, arrastrar mueve la imagen ampliada y el **doble clic** vuelve a verlo entero;
+- la sincronización, las notas, las capturas, el mapa y el PK funcionan igual; las notas no guardan dirección de vista (no hay hacia dónde mirar).
+
+![Video normal en el panel principal, con la etiqueta «▭ Normal» arriba a la izquierda](img/04-video-normal.jpg)
+
+### 3.2 Con video convencional
 
 Si eliges también un video convencional, la columna derecha pasa a tres filas: notas arriba, video convencional en el medio y mapa abajo.
 
 ![Distribución con video convencional: notas, video plano y mapa en la columna derecha](img/03-distribucion-con-convencional.jpg)
 
-### 3.2 Cambiar el tamaño de los paneles
+### 3.3 Cambiar el tamaño de los paneles
 
 Los bordes entre paneles se **arrastran**: el vertical cambia el ancho del 360 frente a la columna derecha y los horizontales el alto de notas, video y mapa. Los tamaños se recuerdan en el navegador.
 
@@ -320,8 +334,10 @@ Al elegir PDF, Word o Excel se abre un cuadro:
 | **Enter** (en el editor de nota) | Guardar la nota |
 | **Mayús + Enter** | Salto de línea en la nota |
 | **Esc** | Cancelar la nota, cerrar una captura ampliada, terminar de medir o cerrar *Abrir recorrido* |
-| Arrastrar en el 360 | Mirar alrededor |
+| Arrastrar en el 360 | Mirar alrededor (en un video normal ampliado: mover la imagen) |
 | Rueda o pellizco en el 360 | Acercar / alejar |
+| Clic en la etiqueta *360°* / *▭ Normal* del video principal | Cambiar entre video 360° y video normal |
+| Doble clic en un video normal | Volver a verlo entero |
 | Clic en una marca de la barra o en el tiempo de una nota | Ir a esa nota (momento y vista) |
 | Clic en la ruta del mapa | Ir a ese momento del video |
 | Doble clic en un borde de panel | Restablecer su tamaño |
@@ -344,6 +360,9 @@ Comprueba que la franja muestre `guardado` con una hora reciente. Si muestra `er
 
 **Uso Firefox o Safari.**
 Todo funciona menos el guardado automático. Al terminar (o de vez en cuando), pulsa **Guardar archivo** (o **Guardar**, si abriste un `.json`) en el panel de notas: se descarga el `.json` actualizado. Muévelo a la carpeta del recorrido y reemplaza el anterior. Para trabajar sin preocuparte, usa Chrome o Edge.
+
+**Un video normal se ve como una esfera deformada (o un 360 se ve plano).**
+Haz clic en la etiqueta de la esquina del video principal para cambiar entre *360°* y *▭ Normal* (ver 3.1).
 
 **El video 360 no se ve o se ve negro.**
 El navegador debe poder reproducir el formato (MP4 H.264 es el más seguro; algunos H.265/HEVC no se reproducen en todos los equipos). Si cargas por URL, el servidor debe permitir CORS y el enlace debe ser directo al archivo.

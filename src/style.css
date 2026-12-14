@@ -216,3 +216,18 @@ body.is-resizing-y, body.is-resizing-y * { cursor: row-resize !important; user-s
   pointer-events: none;
 }
 .pk-badge[hidden] { display: none; }
+
+/* Botón del modo del video principal (360° / normal), sobre la etiqueta del panel. */
+.view-mode-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  color: inherit;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  font: inherit;
+  font-size: 0.75rem;
+}
+.view-mode-btn:hover,
+.view-mode-btn:focus-visible {
+  background: rgb(0 0 0 / 0.85);
+  border-color: rgb(255 255 255 / 0.6);
+}
