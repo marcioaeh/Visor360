@@ -7,7 +7,7 @@
  * sigue al zoom y al desplazamiento. Si se cambia el modo, el dibujo queda sobre los mismos píxeles.
  */
 
-export type ShapeKind = 'flecha' | 'rect' | 'elipse' | 'trazo' | 'texto';
+export type ShapeKind = 'flecha' | 'rect' | 'elipse' | 'trazo' | 'polilinea' | 'poligono' | 'texto';
 
 export interface Shape {
   tipo: ShapeKind;
@@ -15,7 +15,7 @@ export interface Shape {
   color: string;
   /** Grosor de la línea en píxeles de pantalla. */
   grosor: number;
-  /** Puntos [u, v] en fracción del fotograma (ver arriba). Rect y elipse: contorno cerrado. */
+  /** Puntos [u, v] en fracción del fotograma (ver arriba). Rect, elipse y polígono: contorno cerrado. */
   pts: [number, number][];
   /** Solo en texto. */
   texto?: string;
@@ -23,7 +23,7 @@ export interface Shape {
   tam?: number;
 }
 
-const KINDS: readonly ShapeKind[] = ['flecha', 'rect', 'elipse', 'trazo', 'texto'];
+const KINDS: readonly ShapeKind[] = ['flecha', 'rect', 'elipse', 'trazo', 'polilinea', 'poligono', 'texto'];
 const MAX_SHAPES = 200;
 const MAX_POINTS = 2000;
 
@@ -50,7 +50,7 @@ export function validShapes(raw: unknown): Shape[] | undefined {
     for (const p of s.pts.slice(0, MAX_POINTS)) {
       if (Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) pts.push(roundPt([p[0], Math.min(1, Math.max(0, p[1]))]));
     }
-    const need = s.tipo === 'texto' ? 1 : 2;
+    const need = s.tipo === 'texto' ? 1 : s.tipo === 'poligono' ? 3 : 2;
     if (pts.length < need) continue;
     const shape: Shape = {
       tipo: s.tipo as ShapeKind,

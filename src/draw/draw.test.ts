@@ -63,6 +63,10 @@ describe('dibujos en las notas', () => {
     expect(out[1].texto).toBe('Bache');
     expect(out[2]).toMatchObject({ tipo: 'rect', grosor: 20, pts: [[0.1, 0], [0.2, 1]] });
     expect(validShapes([])).toBeUndefined();
+    // Polígono cerrado: al menos 3 vértices; abierto: 2.
+    expect(validShapes([{ tipo: 'poligono', pts: [[0.1, 0.1], [0.2, 0.2]] }])).toBeUndefined();
+    expect(validShapes([{ tipo: 'polilinea', pts: [[0.1, 0.1], [0.2, 0.2]] }])).toHaveLength(1);
+    expect(validShapes([{ tipo: 'poligono', pts: [[0.1, 0.1], [0.2, 0.2], [0.1, 0.3]] }])![0].tipo).toBe('poligono');
   });
 
   it('se guardan con la nota, se actualizan y viajan en el archivo', () => {

@@ -252,7 +252,7 @@ La franja bajo las pestañas indica dónde se guardan las notas:
 
 ### 5.7 Dibujar sobre el video
 
-Puedes marcar sobre el video lo que quieres señalar: flechas, círculos, rectángulos, trazos a mano y textos. El dibujo se guarda **en la nota** (dentro del `.json`), queda **en la captura** del 360 (y por tanto en los informes Word, Excel y PDF) y **se ve al reproducir** el video cuando pasa por la nota.
+Puedes marcar sobre el video lo que quieres señalar: flechas, círculos, rectángulos, polígonos, trazos a mano y textos. El dibujo se guarda **en la nota** (dentro del `.json`), queda **en la captura** del 360 (y por tanto en los informes Word, Excel y PDF) y **se ve al reproducir** el video cuando pasa por la nota.
 
 1. Ve al momento y orienta la vista.
 2. Pulsa **✏️ Dibujar** (arriba a la derecha del video principal) o la tecla **D**. El video se pausa, se abre una nota nueva y aparece la barra de dibujo.
@@ -268,10 +268,12 @@ Puedes marcar sobre el video lo que quieres señalar: flechas, círculos, rectá
 | ➚ | Flecha (la punta queda donde sueltas). |
 | ▭ / ◯ | Rectángulo / círculo o elipse. |
 | ✎ | Trazo libre. |
+| ⌇ | Polígono abierto (línea quebrada): clic en cada vértice; **doble clic** o **Enter** para terminar. |
+| ⬠ | Polígono cerrado: clic en cada vértice; **clic en el primer vértice** (el punto grande), **doble clic** o **Enter** para cerrarlo. |
 | T | Texto. |
 | Colores | Rojo, amarillo, verde, cian, blanco y negro. |
 | Tres rayas | Grosor fino, medio o grueso (también cambia el tamaño del texto). |
-| ↶ | Deshacer el último trazo (también *Ctrl + Z*). |
+| ↶ | Deshacer el último trazo (también *Ctrl + Z*). Con un polígono a medias, quita su último vértice (también *Retroceso*); *Esc* descarta el polígono a medias. |
 | 🗑 | Borrar todo el dibujo. |
 | *Ver ±3 s* | Cuántos segundos antes y después de la nota se ve su dibujo al reproducir. |
 | *Cancelar* / *✓ Listo* | Descartar los cambios (*Esc*) / terminar. |

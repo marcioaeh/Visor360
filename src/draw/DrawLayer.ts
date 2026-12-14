@@ -41,6 +41,8 @@ const TOOLS: { id: Tool; icon: string; name: string }[] = [
   { id: 'rect', icon: '▭', name: 'Rectángulo' },
   { id: 'elipse', icon: '◯', name: 'Círculo / elipse' },
   { id: 'trazo', icon: '✎', name: 'Trazo libre' },
+  { id: 'polilinea', icon: '⌇', name: 'Polígono abierto (línea por vértices): clic en cada vértice, doble clic o Enter para terminar' },
+  { id: 'poligono', icon: '⬠', name: 'Polígono cerrado: clic en cada vértice, clic en el primero, doble clic o Enter para cerrar' },
   { id: 'texto', icon: 'T', name: 'Texto' },
 ];
 const COLOR_NAMES: Record<string, string> = {
@@ -148,7 +150,7 @@ function paintShape(ctx: CanvasRenderingContext2D, m: Mapper, s: Shape): void {
     ctx.fillText(s.texto, p[0], p[1]);
     return;
   }
-  const closed = s.tipo === 'rect' || s.tipo === 'elipse';
+  const closed = s.tipo === 'rect' || s.tipo === 'elipse' || s.tipo === 'poligono';
   const segs = m.segments(s.pts, closed);
   if (!segs.length) return;
   ctx.beginPath();
@@ -207,6 +209,8 @@ export class DrawLayer {
   private hideId: string | undefined;
   /** Forma a medio dibujar, en píxeles de pantalla. */
   private drag: { pointer: number; kind: ShapeKind; pts: Pt[] } | null = null;
+  /** Polígono por vértices en curso (pantalla), con la posición del puntero para el tramo de muestra. */
+  private poly: { kind: 'polilinea' | 'poligono'; pts: Pt[]; hover?: Pt } | null = null;
   private textInput: HTMLInputElement | null = null;
   private dirty = true;
   private lastKey = '';
@@ -305,10 +309,13 @@ export class DrawLayer {
   // ---------------------------------------------------------------------------
 
   private finish(result: Shape[] | null): void {
+    if (!this.editing) return;
+    // «Listo» con un polígono a medias: se guarda tal cual (si tiene vértices suficientes).
+    if (result) this.endPoly();
     const ed = this.editing;
-    if (!ed) return;
     this.editing = null;
     this.drag = null;
+    this.poly = null;
     this.textInput?.remove();
     this.textInput = null;
     this.bar.hidden = true;
@@ -380,6 +387,7 @@ export class DrawLayer {
     ctx.globalAlpha = 1;
     for (const s of this.editing?.shapes ?? this.pending ?? []) paintShape(ctx, m, s);
     if (live && this.drag) this.paintDrag(ctx);
+    if (live && this.poly) this.paintPoly(ctx);
     ctx.shadowBlur = 0;
   }
 
@@ -396,6 +404,51 @@ export class DrawLayer {
     for (const p of pts.slice(1)) ctx.lineTo(p[0], p[1]);
     if (d.kind === 'rect' || d.kind === 'elipse') ctx.closePath();
     ctx.stroke();
+  }
+
+  /** Polígono en curso: tramos hechos, tramo hasta el puntero y vértices. */
+  private paintPoly(ctx: CanvasRenderingContext2D): void {
+    const { pts, hover, kind } = this.poly!;
+    ctx.strokeStyle = this.color;
+    ctx.fillStyle = this.color;
+    ctx.lineWidth = this.width;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (const p of pts.slice(1)) ctx.lineTo(p[0], p[1]);
+    ctx.stroke();
+    if (hover) {
+      ctx.save();
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      const last = pts[pts.length - 1];
+      ctx.moveTo(last[0], last[1]);
+      ctx.lineTo(hover[0], hover[1]);
+      if (kind === 'poligono' && pts.length >= 2) ctx.lineTo(pts[0][0], pts[0][1]);
+      ctx.stroke();
+      ctx.restore();
+    }
+    for (const [i, p] of pts.entries()) {
+      ctx.beginPath();
+      // El primer vértice, más grande en el polígono cerrado: clic ahí lo cierra.
+      ctx.arc(p[0], p[1], i === 0 && kind === 'poligono' ? 6 : 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** Termina el polígono en curso y lo guarda si tiene vértices suficientes. */
+  private endPoly(): void {
+    const poly = this.poly;
+    if (!poly) return;
+    this.poly = null;
+    this.dirty = true;
+    // Sin vértices repetidos (el doble clic añade dos clics en el mismo sitio).
+    const pts: Pt[] = [];
+    for (const p of poly.pts) {
+      const last = pts[pts.length - 1];
+      if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) >= 4) pts.push(p);
+    }
+    if (pts.length < (poly.kind === 'poligono' ? 3 : 2)) return;
+    this.commit({ tipo: poly.kind, color: this.color, grosor: this.width, pts });
   }
 
   /** Contorno en pantalla de la forma arrastrada. */
@@ -435,10 +488,30 @@ export class DrawLayer {
         this.askText(p);
         return;
       }
+      if (this.tool === 'polilinea' || this.tool === 'poligono') {
+        const poly = this.poly;
+        if (!poly || poly.kind !== this.tool) {
+          this.endPoly();
+          this.poly = { kind: this.tool, pts: [p], hover: p };
+        } else if (poly.kind === 'poligono' && poly.pts.length >= 3 && Math.hypot(p[0] - poly.pts[0][0], p[1] - poly.pts[0][1]) < 10) {
+          this.endPoly(); // clic en el primer vértice: cerrar
+        } else poly.pts.push(p);
+        this.dirty = true;
+        return;
+      }
       c.setPointerCapture(e.pointerId);
       this.drag = { pointer: e.pointerId, kind: this.tool, pts: [p] };
     });
+    c.addEventListener('dblclick', (e) => {
+      if (!this.poly) return;
+      e.preventDefault();
+      this.endPoly();
+    });
     c.addEventListener('pointermove', (e) => {
+      if (this.poly) {
+        this.poly.hover = this.local(e);
+        this.dirty = true;
+      }
       const d = this.drag;
       if (!d || d.pointer !== e.pointerId) return;
       const p = this.local(e);
@@ -538,6 +611,7 @@ export class DrawLayer {
     const tools = group('Herramienta');
     for (const t of TOOLS) {
       btn(tools, t.icon, t.name, this.tool === t.id, () => {
+        this.endPoly();
         this.tool = t.id;
         writeLS('tool', t.id);
         this.applyTool();
@@ -599,11 +673,18 @@ export class DrawLayer {
     const ok = h('button', 'draw-action draw-action--primary', `✓ Listo${ed.shapes.length ? ` (${ed.shapes.length})` : ''}`);
     ok.type = 'button';
     ok.title = 'Terminar el dibujo y guardarlo en la nota';
-    ok.addEventListener('click', () => this.finish(ed.shapes));
+    ok.addEventListener('click', () => this.finish(this.editing?.shapes ?? null));
     end.append(cancel, ok);
   }
 
   private undo(): void {
+    // Con un polígono a medias, deshacer quita su último vértice.
+    if (this.poly) {
+      this.poly.pts.pop();
+      if (!this.poly.pts.length) this.poly = null;
+      this.dirty = true;
+      return;
+    }
     if (!this.editing?.shapes.length) return;
     this.editing.shapes.pop();
     this.dirty = true;
@@ -614,6 +695,16 @@ export class DrawLayer {
     const t = e.target as HTMLElement | null;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     if (this.editing) {
+      if (this.poly && (e.key === 'Enter' || e.key === 'Escape' || e.key === 'Backspace')) {
+        e.preventDefault();
+        if (e.key === 'Enter') this.endPoly();
+        else if (e.key === 'Backspace') this.undo();
+        else {
+          this.poly = null; // Esc descarta el polígono a medias
+          this.dirty = true;
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         this.finish(null);
