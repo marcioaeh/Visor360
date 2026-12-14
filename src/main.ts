@@ -7,6 +7,7 @@ import { attachNotes } from './notes/attach';
 import { StartScreen } from './start/StartScreen';
 import { Splitters } from './layout/Splitters';
 import { MapPanel } from './map/MapPanel';
+import { DrawLayer } from './draw/DrawLayer';
 
 const stage = createStage(document.querySelector<HTMLElement>('#app')!);
 // El video principal puede ser 360 (equirectangular) o normal (plano): se detecta por su
@@ -57,6 +58,18 @@ const sources = new SourcePanel({
 // Saltan con sync.seek (traduciendo el desfase) y pintan sus marcadores en la barra de control.
 // El kilometraje (PK) y las coordenadas de cada nota salen del mapa (GPX + eje), que se crea después.
 let mapRef: MapPanel | null = null;
+// Dibujos sobre el video principal (flechas, círculos, texto…), guardados en cada nota:
+// se ven al reproducir cerca del momento de la nota y quedan quemados en su captura.
+const draw = new DrawLayer({
+  pane: stage.pane360,
+  viewer,
+  video: stage.video360,
+  notes: () => notes.store.visible(),
+  pause: () => {
+    if (sync.isReversing || !stage.video360.paused) sync.pause();
+  },
+  onDrawButton: () => notes.panel.openComposer({ draw: true }),
+});
 const notes = attachNotes({
   slot: stage.notesSlot,
   media: stage.video360,
@@ -66,7 +79,9 @@ const notes = attachNotes({
   noteDetailLabel: 'PK',
   coordsAt: (t) => mapRef?.coordsAt(t),
   // Capturas de cada nota: lo que se ve en el 360 y el mapa con la posición.
-  snapshot360: () => viewer.snapshot(),
+  snapshot360: () => viewer.snapshot(960, 600, 0.78, (ctx, scale) => draw.paint(ctx, scale)),
+  editDrawings: (initial, hideId) => draw.edit(initial, hideId),
+  clearDrawings: () => draw.clearPending(),
   snapshotMap: async () => mapRef?.snapshot(),
   routeLines: () => mapRef?.routeLines() ?? {},
   reportFiles: () => {
@@ -97,6 +112,7 @@ const map = new MapPanel({
   onTrackChange: () => fillCoords(true),
 });
 mapRef = map;
+notes.store.subscribe(() => draw.refresh());
 // PK actual también sobre el visor 360.
 stage.pane360.appendChild(map.stationBadge);
 // Notas sin coordenadas (p. ej. creadas antes de cargar el GPX): se completan con la ruta.
@@ -194,6 +210,6 @@ if (!params.get('v360') && !params.get('video')) start.show();
 else if (!params.get('video')) setFlat(false);
 
 // Expuesto para depurar desde la consola del navegador.
-window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start, splitters, map, setFlat });
+window.visor = Object.assign(window.visor ?? {}, { stage, viewer, sync, controlBar, sources, notes, start, splitters, map, setFlat, draw });
 
 export { stage, viewer, sync, controlBar, sources, notes, start, splitters, map };

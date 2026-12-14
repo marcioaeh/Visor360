@@ -26,6 +26,8 @@ interface AttachOptions {
   snapshotMap?: NotesHost['snapshotMap'];
   routeLines?: NotesHost['routeLines'];
   reportFiles?: NotesHost['reportFiles'];
+  editDrawings?: NotesHost['editDrawings'];
+  clearDrawings?: NotesHost['clearDrawings'];
 }
 
 function nameOf(v?: HTMLVideoElement): string {
@@ -41,7 +43,7 @@ function nameOf(v?: HTMLVideoElement): string {
  * existe (window.visor.controlBar.markersEl) o en una franja propia, y salto sincronizado
  * con window.visor.sync.seek si existe. Las notas se guardan por par de videos.
  */
-export function attachNotes({ slot, media, other, viewer, noteDetail, noteDetailLabel, coordsAt, snapshot360, snapshotMap, routeLines, reportFiles }: AttachOptions) {
+export function attachNotes({ slot, media, other, viewer, noteDetail, noteDetailLabel, coordsAt, snapshot360, snapshotMap, routeLines, reportFiles, editDrawings, clearDrawings }: AttachOptions) {
   const visor = () => (window as unknown as { visor?: Record<string, any> }).visor ?? {};
   const host = document.createElement('div');
   host.className = 'notes-host';
@@ -91,6 +93,8 @@ export function attachNotes({ slot, media, other, viewer, noteDetail, noteDetail
     snapshotMap,
     routeLines,
     reportFiles,
+    editDrawings,
+    clearDrawings,
     exportDetails: () => {
       const out: string[] = [];
       if (nameOf(media)) out.push(`Video 360: ${nameOf(media)}`);

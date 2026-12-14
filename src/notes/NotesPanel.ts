@@ -10,6 +10,7 @@ import { notesToCsv, notesToKml, notesToXlsx, type ExportContext } from './expor
 import { buildReport, renderPlan, type ReportMeta } from './report';
 import { showLightbox } from './shots';
 import type { NoteShots } from './types';
+import type { Shape } from '../draw/shapes';
 
 const SHOTS_KEY = 'visor360.noteShots';
 const REPORT_KEY = 'visor360.report';
@@ -57,7 +58,13 @@ export class NotesPanel {
   private body: HTMLElement;
   private composer: HTMLFormElement;
   private addBtn: HTMLButtonElement;
-  private draft: { time: number; view?: ViewDirection; resume: boolean; shots: Promise<NoteShots | undefined> } | null = null;
+  private draft: {
+    time: number;
+    view?: ViewDirection;
+    resume: boolean;
+    shots: Promise<NoteShots | undefined>;
+    dibujos?: Shape[];
+  } | null = null;
   private filterBar: HTMLElement;
   private editing: string | null = null;
   private lastActive: string | undefined;
@@ -126,8 +133,16 @@ export class NotesPanel {
     this.render();
   }
 
-  /** Abre el editor anclado al tiempo (y vista) actual; pausa mientras se escribe. */
-  openComposer(): void {
+  /**
+   * Abre el editor anclado al tiempo (y vista) actual; pausa mientras se escribe.
+   * Con `draw`, abre además las herramientas de dibujo (botón «✏️ Dibujar» del visor).
+   * Si ya hay una nota a medio escribir, `draw` dibuja sobre ella.
+   */
+  openComposer(opts: { draw?: boolean } = {}): void {
+    if (opts.draw && this.draft && this.drawDraft) {
+      void this.drawDraft(false);
+      return;
+    }
     const m = this.host.media;
     // En reversa los videos están en pausa y avanzan a saltos: detener la reversa.
     const sync = (window as unknown as { visor?: { sync?: { isReversing?: boolean; pause(): void } } }).visor?.sync;
@@ -173,13 +188,47 @@ export class NotesPanel {
     shotToggle.append(shotCheck, document.createTextNode(' Guardar capturas'));
     shotRow.appendChild(shotToggle);
     shotRow.classList.toggle('is-off', !keepShots);
-    void shots.then((f) => {
-      if (!f) {
-        shotToggle.title = 'No se pudo capturar la imagen';
+    const paintDraftShots = (p: Promise<NoteShots | undefined>) => {
+      void p.then((f) => {
+        if (this.draft?.shots !== p) return;
+        for (const t of shotRow.querySelectorAll('.notes-thumb')) t.remove();
+        if (!f) {
+          shotToggle.title = 'No se pudo capturar la imagen';
+          return;
+        }
+        for (const [k, url] of Object.entries(f)) if (url) shotRow.appendChild(this.thumb(url, k === 'v360' ? 'Vista 360' : 'Mapa'));
+      });
+    };
+    paintDraftShots(shots);
+    // Dibujo sobre el video: se guarda con la nota y queda quemado en su captura del 360.
+    const drawBtn = h('button', 'notes-btn notes-btn--small notes-draw-btn');
+    drawBtn.type = 'button';
+    const paintDrawBtn = () => {
+      const n = this.draft?.dibujos?.length ?? 0;
+      drawBtn.textContent = n ? `✏️ Dibujo (${n})` : '✏️ Dibujar';
+      drawBtn.title = n ? 'Cambiar el dibujo sobre el video' : 'Dibujar sobre el video (flechas, círculos, texto…)';
+    };
+    paintDrawBtn();
+    this.drawDraft = async (fromButton: boolean) => {
+      const d = this.draft;
+      if (!d || !this.host.editDrawings) return;
+      const res = await this.host.editDrawings(d.dibujos, undefined);
+      if (this.draft !== d) return;
+      if (res === null) {
+        // Cancelado desde el botón del visor sin nada escrito ni dibujado: no queda nota.
+        if (fromButton && !d.dibujos && !ta.value.trim()) this.closeComposer();
+        else ta.focus();
         return;
       }
-      for (const [k, url] of Object.entries(f)) if (url) shotRow.appendChild(this.thumb(url, k === 'v360' ? 'Vista 360' : 'Mapa'));
-    });
+      d.dibujos = res.length ? res : undefined;
+      // Nueva captura con el dibujo encima.
+      d.shots = this.takeShots();
+      paintDraftShots(d.shots);
+      paintDrawBtn();
+      ta.focus();
+    };
+    drawBtn.addEventListener('click', () => void this.drawDraft?.(false));
+    if (this.host.editDrawings) shotRow.appendChild(drawBtn);
     const ta = h('textarea', 'notes-composer__text');
     ta.rows = 3;
     ta.placeholder = 'Escribe la nota… (Enter guarda, Mayús+Enter salto de línea, Esc cancela)';
@@ -200,7 +249,7 @@ export class NotesPanel {
       this.closeComposer();
       if (!text || !d) return;
       const fotos = keepShots ? await d.shots : undefined;
-      this.store.add(d.time, text, d.view, color, this.host.coordsAt?.(d.time), { categoria: category || undefined, fotos });
+      this.store.add(d.time, text, d.view, color, this.host.coordsAt?.(d.time), { categoria: category || undefined, fotos, dibujos: d.dibujos });
     };
     ta.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -212,7 +261,11 @@ export class NotesPanel {
     });
     this.composer.hidden = false;
     ta.focus();
+    if (opts.draw) void this.drawDraft(true);
   }
+
+  /** Abre el dibujo de la nota a medio escribir (lo fija openComposer). */
+  private drawDraft: ((fromButton: boolean) => Promise<void>) | null = null;
 
   /** Captura del 360 y del mapa (lo que esté disponible). */
   private async takeShots(): Promise<NoteShots | undefined> {
@@ -250,6 +303,8 @@ export class NotesPanel {
   private closeComposer(): void {
     const resume = this.draft?.resume;
     this.draft = null;
+    this.drawDraft = null;
+    this.host.clearDrawings?.();
     this.composer.hidden = true;
     this.composer.replaceChildren();
     if (resume) void this.host.media.play().catch(() => {});
@@ -316,6 +371,11 @@ export class NotesPanel {
       const detail = this.host.noteDetail?.(n);
       if (detail) meta.appendChild(h('span', 'notes-detail', detail));
       if (n.view) meta.appendChild(h('span', 'notes-view', `◎ ${Math.round(n.view.yaw)}°`));
+      if (n.dibujos?.length) {
+        const dr = h('span', 'notes-view', `✏️ ${n.dibujos.length}`);
+        dr.title = `${n.dibujos.length} dibujo${n.dibujos.length === 1 ? '' : 's'} sobre el video`;
+        meta.appendChild(dr);
+      }
       const tools = h('span', 'notes-item__tools');
       const edit = h('button', 'notes-icon', '✎');
       edit.type = 'button';
@@ -378,6 +438,7 @@ export class NotesPanel {
     });
     // Capturas: se pueden volver a tomar con lo que se ve ahora (p. ej. tras saltar a la nota) o quitar.
     let fotos: NoteShots | undefined = n.fotos;
+    let dibujos: Shape[] | undefined = n.dibujos;
     const shotRow = h('div', 'notes-shots');
     const paintShots = () => {
       shotRow.replaceChildren();
@@ -392,6 +453,25 @@ export class NotesPanel {
         paintShots();
       });
       shotRow.appendChild(retake);
+      if (this.host.editDrawings) {
+        const n0 = dibujos?.length ?? 0;
+        const draw = h('button', 'notes-btn notes-btn--small notes-draw-btn', n0 ? `✏️ Dibujo (${n0})` : '✏️ Dibujar');
+        draw.type = 'button';
+        draw.title = 'Ir al momento de la nota y dibujar sobre el video; la captura del 360 se vuelve a tomar con el dibujo';
+        draw.addEventListener('click', async () => {
+          draw.disabled = true;
+          this.jump(n);
+          // Dar tiempo al salto (y al fotograma nuevo) antes de dibujar.
+          await new Promise((r) => setTimeout(r, 350));
+          const res = await this.host.editDrawings!(dibujos, n.id);
+          if (res !== null) {
+            dibujos = res.length ? res : undefined;
+            if (fotos || shotsEnabled()) fotos = (await this.takeShots()) ?? fotos;
+          }
+          paintShots();
+        });
+        shotRow.appendChild(draw);
+      }
       if (fotos) {
         const drop = h('button', 'notes-btn notes-btn--small', 'Quitar');
         drop.type = 'button';
@@ -412,6 +492,7 @@ export class NotesPanel {
     cancel.type = 'button';
     cancel.addEventListener('click', () => {
       this.editing = null;
+      this.host.clearDrawings?.();
       this.render();
     });
     const save = h('button', 'notes-btn notes-btn--primary', 'Guardar');
@@ -424,6 +505,7 @@ export class NotesPanel {
       e.preventDefault();
       const t = parseTime(time.value);
       this.editing = null;
+      this.host.clearDrawings?.();
       // Si cambia el tiempo, la posición GPS de la nota se recalcula para el nuevo momento.
       const coords = t !== null && t !== n.time ? this.host.coordsAt?.(t) : undefined;
       this.store.update(n.id, {
@@ -431,6 +513,7 @@ export class NotesPanel {
         color,
         categoria: category,
         fotos: fotos ?? {},
+        dibujos: dibujos ?? [],
         ...(t !== null ? { time: t } : {}),
         ...(coords ? { coords } : {}),
       });
