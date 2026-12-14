@@ -234,4 +234,111 @@ describe('SyncController', () => {
     expect(slave.paused).toBe(true);
     warn.mockRestore();
   });
+
+  describe('velocidad, reversa, cuadros y bucle A-B', () => {
+    it('setRate cambia la velocidad de ambos y la limita a 0,0625–16', () => {
+      sync.setRate(2);
+      expect(sync.rate).toBe(2);
+      expect(master.playbackRate).toBe(2);
+      expect(slave.playbackRate).toBe(2);
+      sync.setRate(100);
+      expect(sync.rate).toBe(16);
+      sync.setRate(-1);
+      expect(sync.rate).toBe(16);
+    });
+
+    it('a 2× el esclavo sigue sincronizado', async () => {
+      sync.setOffset(3);
+      sync.setRate(2);
+      sync.play();
+      await Promise.resolve();
+      run(5);
+      expect(master.currentTime).toBeCloseTo(10, 0);
+      expect(Math.abs(slave.currentTime - (master.currentTime - 3))).toBeLessThan(0.1);
+    });
+
+    it('la reversa retrocede ambos videos con los videos en pausa, a la velocidad elegida', () => {
+      sync.setOffset(2);
+      sync.seek(50);
+      sync.playReverse();
+      expect(sync.isReversing).toBe(true);
+      expect(sync.isPlaying).toBe(true);
+      run(4);
+      expect(master.paused).toBe(true);
+      expect(slave.paused).toBe(true);
+      expect(master.currentTime).toBeCloseTo(46, 0);
+      expect(slave.currentTime).toBeCloseTo(master.currentTime - 2, 5);
+      sync.setRate(2);
+      run(2);
+      expect(master.currentTime).toBeCloseTo(42, 0);
+    });
+
+    it('la reversa se detiene en 0 y play() vuelve a ir hacia delante', async () => {
+      sync.seek(1);
+      sync.playReverse();
+      run(2);
+      expect(master.currentTime).toBe(0);
+      expect(sync.isReversing).toBe(false);
+      expect(sync.state).toBe('paused');
+      sync.playReverse();
+      sync.play();
+      await Promise.resolve();
+      expect(sync.isReversing).toBe(false);
+      run(1);
+      expect(master.paused).toBe(false);
+      expect(master.currentTime).toBeGreaterThan(0.5);
+    });
+
+    it('seek durante la reversa sigue hacia atrás desde el nuevo punto', () => {
+      sync.seek(80);
+      sync.playReverse();
+      run(1);
+      sync.seek(20);
+      run(1);
+      expect(sync.isReversing).toBe(true);
+      expect(master.currentTime).toBeCloseTo(19, 0);
+    });
+
+    it('espera a que termine el salto anterior antes de saltar de nuevo', () => {
+      sync.seek(50);
+      sync.playReverse();
+      const before = master.seekCount;
+      master.seeking = true;
+      run(0.5);
+      expect(master.seekCount).toBe(before);
+      master.seeking = false;
+      run(0.05);
+      expect(master.seekCount).toBe(before + 1);
+      expect(master.currentTime).toBeCloseTo(49.45, 1);
+    });
+
+    it('stepFrames pausa y mueve un cuadro', () => {
+      sync.frameDuration = 1 / 25;
+      sync.seek(10);
+      sync.stepFrames(1);
+      expect(sync.currentTime).toBeCloseTo(10.04, 5);
+      sync.stepFrames(-2);
+      expect(sync.currentTime).toBeCloseTo(9.96, 5);
+      expect(sync.isPlaying).toBe(false);
+    });
+
+    it('bucle A-B: al llegar a B vuelve a A, también en reversa', async () => {
+      sync.setLoop(12, 10);
+      expect(sync.getLoop()).toEqual({ a: 10, b: 12 });
+      sync.play();
+      await Promise.resolve();
+      run(0.1);
+      expect(master.currentTime).toBeGreaterThanOrEqual(10);
+      run(2.5);
+      expect(master.currentTime).toBeGreaterThanOrEqual(10);
+      expect(master.currentTime).toBeLessThan(12);
+      sync.pause();
+      sync.playReverse();
+      run(3);
+      expect(master.currentTime).toBeGreaterThanOrEqual(10);
+      expect(master.currentTime).toBeLessThanOrEqual(12);
+      sync.setLoop(null);
+      expect(sync.getLoop()).toBeNull();
+    });
+  });
 });

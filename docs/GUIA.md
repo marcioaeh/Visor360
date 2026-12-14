@@ -1,6 +1,6 @@
 # Guía de uso del Visor 360
 
-Versión de la aplicación: **v1.0.17**
+Versión de la aplicación: **v1.0.21**
 
 El Visor 360 reproduce un video 360° de un recorrido (por ejemplo, una inspección de carretera) junto con la ruta GPS en un mapa satelital, y permite dejar notas ancladas a cada momento del video. Las notas guardan el tiempo, la dirección en la que se miraba, el tipo de problema, las coordenadas, el kilometraje (PK) y capturas de pantalla, y se pueden exportar a Word, Excel, PDF, CSV y Google Earth.
 
@@ -129,10 +129,18 @@ Los bordes entre paneles se **arrastran**: el vertical cambia el ancho del 360 f
 
 La barra inferior controla todos los videos y el mapa a la vez:
 
+![Barra de control: saltos, cuadro a cuadro, reversa, reproducir, bucle A-B y velocidad](img/15-barra-control.jpg)
+
 - **▶ / ❚❚**: reproducir o pausar (también la **barra espaciadora**).
+- **◀**: reproducir **hacia atrás** (tecla **R**). Mientras va en reversa el botón muestra ❚❚; púlsalo para parar, o pulsa ▶ para seguir hacia delante.
+- **❘◀ / ▶❘**: retrocede o avanza **un cuadro** y deja el video en pausa (teclas **,** y **.**). Sirve para detenerse justo en un detalle.
+- **⟲10 / 10⟳**: retrocede o avanza 10 segundos. Con el teclado, **← / →** saltan 5 s y **Mayús + ← / →**, 30 s.
+- **Velocidad** (selector a la derecha): de 0,1× a 8×. Las teclas **<** y **>** (o **-** y **+**) bajan o suben un paso y **0** vuelve a 1×. Si no es 1×, el selector se ve en amarillo. La velocidad vale también para la reversa.
+- **A-B** (bucle): pulsa en el inicio del tramo (marca A), luego en el final (marca B) y el tramo se repite una y otra vez, hacia delante o hacia atrás. Se ve sombreado sobre la barra de tiempo. Otro clic (**A-B ✕**) lo quita. Tecla **B**.
 - **Barra de tiempo**: arrastra para ir a cualquier momento. Las **marcas de color** son las notas: un clic lleva a esa nota.
-- **← / →**: retrocede o avanza 5 segundos.
 - A la derecha, el tiempo actual y la duración.
+
+Sobre la reversa: los navegadores no saben reproducir un video hacia atrás, así que el visor lo hace a saltos (unas cuantas imágenes por segundo, según el equipo y el video), manteniendo el 360, el video convencional y el mapa en el mismo instante. Con videos 360 muy grandes (5,7K u 8K) puede verse a tirones; para revisar un punto con detalle, el cuadro a cuadro es más fino. Al crear una nota la reversa se detiene.
 
 Sin video convencional, el 360 marca el tiempo y lleva el sonido. Con él, el convencional es el reloj y el sonido, y el 360 se corrige solo para seguirlo. Si uno de los dos se queda cargando, se pausan ambos.
 
@@ -344,6 +352,12 @@ Al elegir PDF, Word o Excel se abre un cuadro:
 | --- | --- |
 | **Espacio** | Reproducir / pausar |
 | **← / →** | Retroceder / avanzar 5 s |
+| **Mayús + ← / →** | Retroceder / avanzar 30 s |
+| **R** | Reproducir hacia atrás / parar |
+| **,** / **.** | Cuadro anterior / siguiente (en pausa) |
+| **<** / **>** (o **-** / **+**) | Más lenta / más rápida |
+| **0** | Velocidad normal (1×) |
+| **B** | Bucle A-B: marcar A, marcar B, quitar |
 | **N** | Nueva nota en el momento actual |
 | **Enter** (en el editor de nota) | Guardar la nota |
 | **Mayús + Enter** | Salto de línea en la nota |

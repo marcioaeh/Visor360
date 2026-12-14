@@ -51,6 +51,13 @@ export function setupSync(
 
   window.visor = { ...(window.visor ?? {}), sync, controlBar };
 
+  // Duración de un cuadro para el avance cuadro a cuadro, medida del video que marca el tiempo.
+  for (const v of [video360, videoFlat]) {
+    watchFrameRate(v, (sec) => {
+      if (sync.master === v) sync.frameDuration = sec;
+    });
+  }
+
   const setFlatVideo = (present: boolean) => {
     if (present === !sync.isSolo) return;
     sync.pause();
@@ -75,4 +82,48 @@ export function setupSync(
       sync.destroy();
     },
   };
+}
+
+type FrameMeta = { mediaTime: number; presentedFrames: number };
+type RVFCVideo = HTMLVideoElement & {
+  requestVideoFrameCallback?: (cb: (now: number, meta: FrameMeta) => void) => number;
+};
+
+/**
+ * Mide los cuadros por segundo de un video mientras se reproduce (requestVideoFrameCallback:
+ * diferencia de mediaTime entre dos cuadros seguidos) y avisa con la duración de un cuadro.
+ * Se reinicia al cambiar de fuente. Sin soporte del navegador se queda en 1/30 s.
+ */
+function watchFrameRate(video: HTMLVideoElement, onFrame: (sec: number) => void): void {
+  const v = video as RVFCVideo;
+  if (typeof v.requestVideoFrameCallback !== 'function') return;
+  const COMMON = [24000 / 1001, 24, 25, 30000 / 1001, 30, 50, 60000 / 1001, 60, 120];
+  let last: FrameMeta | null = null;
+  let samples: number[] = [];
+  const reset = () => {
+    last = null;
+    samples = [];
+  };
+  video.addEventListener('emptied', reset);
+  video.addEventListener('seeked', () => (last = null));
+  const cb = (_now: number, meta: FrameMeta) => {
+    // Solo a velocidad normal o menor: más rápido, el navegador se salta cuadros.
+    if (last && meta.presentedFrames - last.presentedFrames === 1 && video.playbackRate <= 1.05) {
+      const d = meta.mediaTime - last.mediaTime;
+      if (d > 0.004 && d < 0.2) {
+        samples.push(d);
+        if (samples.length > 15) samples.shift();
+        if (samples.length >= 5) {
+          const med = [...samples].sort((a, b) => a - b)[samples.length >> 1];
+          // Ajustar a la tasa habitual más cercana (25, 29,97, 30, 60…) si coincide.
+          const fps = 1 / med;
+          const near = COMMON.find((f) => Math.abs(f - fps) / f < 0.03);
+          onFrame(1 / (near ?? fps));
+        }
+      }
+    }
+    last = meta;
+    v.requestVideoFrameCallback!(cb);
+  };
+  v.requestVideoFrameCallback(cb);
 }
