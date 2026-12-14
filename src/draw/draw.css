@@ -1,0 +1,142 @@
+/* Capa de dibujo sobre el visor principal. */
+.draw-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+.draw-layer.is-active {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.draw-layer.is-active[data-tool='texto'] { cursor: text; }
+
+/* Botones «✏️ Dibujar» y 👁, arriba a la derecha del visor. */
+.draw-btns {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+}
+.draw-btn {
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.75rem;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.6);
+}
+.draw-btn:hover,
+.draw-btn:focus-visible {
+  background: rgb(0 0 0 / 0.85);
+  border-color: rgb(255 255 255 / 0.6);
+}
+.draw-btn--eye.is-off { opacity: 0.6; text-decoration: line-through; }
+.pane-360.is-drawing .draw-btns { display: none; }
+.pane-360.is-drawing .pane-hint { display: none; }
+
+/* Barra de herramientas mientras se dibuja. */
+.draw-bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 6px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 8px;
+  background: rgb(13 17 23 / 0.88);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+}
+.draw-bar[hidden] { display: none; }
+.draw-bar__group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  border-right: 1px solid rgb(255 255 255 / 0.15);
+}
+.draw-bar__group:last-child { padding-right: 0; border-right: 0; }
+.draw-tool {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+}
+.draw-tool:hover:not(:disabled) { background: rgb(255 255 255 / 0.1); }
+.draw-tool.is-on { border-color: #58a6ff; background: rgb(88 166 255 / 0.2); }
+.draw-tool:disabled { opacity: 0.35; cursor: default; }
+.draw-swatch::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.4);
+}
+.draw-width::before {
+  content: '';
+  width: 16px;
+  height: var(--w);
+  border-radius: 4px;
+  background: currentColor;
+}
+.draw-window {
+  height: 28px;
+  font: inherit;
+  font-size: 0.75rem;
+  color: inherit;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 5px;
+  background: rgb(0 0 0 / 0.4);
+}
+.draw-action {
+  height: 28px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 0.8rem;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 5px;
+  background: transparent;
+}
+.draw-action:hover { background: rgb(255 255 255 / 0.1); }
+.draw-action--primary { font-weight: 700; border-color: #2ea043; background: #238636; color: #fff; }
+.draw-action--primary:hover { background: #2ea043; }
+
+/* Campo para escribir un texto en el punto pulsado. */
+.draw-text {
+  position: absolute;
+  z-index: 3;
+  translate: 0 -50%;
+  min-width: 10ch;
+  padding: 0 4px;
+  font-weight: 700;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  border: 1px dashed rgb(255 255 255 / 0.7);
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.45);
+  outline: none;
+}

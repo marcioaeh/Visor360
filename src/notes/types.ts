@@ -1,4 +1,5 @@
 import type { NoteCoords, Utm } from './geo';
+import type { Shape } from '../draw/shapes';
 
 /** Dirección de vista del visor 360, en grados. */
 export interface ViewDirection {
@@ -31,6 +32,11 @@ export interface Note {
   categoria?: string;
   /** Capturas del momento de la nota, como data URL JPEG. */
   fotos?: NoteShots;
+  /**
+   * Dibujos sobre el video (flechas, círculos, texto…), con sus puntos en fracción del fotograma.
+   * Se ven al reproducir cerca del momento de la nota y quedan quemados en fotos.v360.
+   */
+  dibujos?: Shape[];
   createdAt: string;
   updatedAt: string;
 }
@@ -57,6 +63,10 @@ export interface NotesHost {
   coordsAt?: (t: number) => NoteCoords | undefined;
   /** Captura de lo que se ve en el 360 (JPEG data URL). */
   snapshot360?: () => string | undefined;
+  /** Abre las herramientas de dibujo sobre el video; devuelve las formas o null si se cancela. */
+  editDrawings?: (initial: Shape[] | undefined, hideNoteId?: string) => Promise<Shape[] | null>;
+  /** Olvida el dibujo pendiente (la nota se guardó o se canceló). */
+  clearDrawings?: () => void;
   /** Captura del mapa con la posición actual (JPEG data URL); undefined sin mapa. */
   snapshotMap?: () => Promise<string | undefined>;
   /** Líneas de la ruta (GPX) y del eje para el plano del informe y el KML, en [lon, lat]. */

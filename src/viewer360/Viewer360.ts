@@ -69,6 +69,8 @@ export class Viewer360 {
   private pinchStartDist = 0;
   private pinchStartFov = 0;
   private disposed = false;
+  /** Se llaman tras dibujar cada fotograma (p. ej. la capa de dibujos). */
+  private readonly renderHooks = new Set<() => void>();
 
   constructor(
     private readonly container: HTMLElement,
@@ -181,7 +183,13 @@ export class Viewer360 {
    * Captura de lo que se ve ahora en el visor, como JPEG (data URL) de como mucho maxW×maxH.
    * Se dibuja un fotograma y se lee en el acto (el búfer de WebGL no se conserva entre fotogramas).
    */
-  snapshot(maxW = 960, maxH = 600, quality = 0.78): string | undefined {
+  snapshot(
+    maxW = 960,
+    maxH = 600,
+    quality = 0.78,
+    /** Dibuja encima (p. ej. los dibujos de las notas); `scale` = píxeles de la captura por píxel CSS del panel. */
+    decorate?: (ctx: CanvasRenderingContext2D, scale: number) => void,
+  ): string | undefined {
     if (this.disposed) return undefined;
     try {
       this.render();
@@ -194,10 +202,35 @@ export class Viewer360 {
       const ctx = c.getContext('2d');
       if (!ctx) return undefined;
       ctx.drawImage(src, 0, 0, c.width, c.height);
+      if (decorate) decorate(ctx, c.width / (this.container.clientWidth || c.width));
       return c.toDataURL('image/jpeg', quality);
     } catch {
       return undefined;
     }
+  }
+
+  /** Avisa tras dibujar cada fotograma. Devuelve la función para dejar de escuchar. */
+  onRender(fn: () => void): () => void {
+    this.renderHooks.add(fn);
+    return () => this.renderHooks.delete(fn);
+  }
+
+  /** Tamaño del panel en píxeles CSS. */
+  get size(): { w: number; h: number } {
+    return { w: this.container.clientWidth, h: this.container.clientHeight };
+  }
+
+  /** Modo plano: rectángulo (píxeles CSS del panel, origen arriba a la izquierda) que ocupa el video. */
+  videoRect(): { x: number; y: number; w: number; h: number } {
+    const { w, h, cw, ch } = this.fitSize();
+    const W = w * this.flatZoom;
+    const H = h * this.flatZoom;
+    return { x: cw / 2 + this.panX - W / 2, y: ch / 2 - this.panY - H / 2, w: W, h: H };
+  }
+
+  /** Reenvía la rueda (zoom) al visor, p. ej. desde la capa de dibujo. */
+  wheel(e: WheelEvent): void {
+    this.onWheel(e);
   }
 
   dispose(): void {
@@ -267,6 +300,7 @@ export class Viewer360 {
       this.plane.scale.set(w * this.flatZoom, h * this.flatZoom, 1);
       this.plane.position.set(this.panX, this.panY, 0);
       this.renderer.render(this.flatScene, this.flatCamera);
+      for (const fn of this.renderHooks) fn();
       return;
     }
     const phi = THREE.MathUtils.degToRad(90 - this.lat);
@@ -278,6 +312,7 @@ export class Viewer360 {
       -Math.sin(phi) * Math.sin(theta),
     );
     this.renderer.render(this.scene, this.camera);
+    for (const fn of this.renderHooks) fn();
   }
 
   private bindInput(el: HTMLElement): void {
@@ -327,19 +362,17 @@ export class Viewer360 {
     });
     el.addEventListener('pointercancel', end);
 
-    el.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        if (this.isFlat) {
-          const [cx, cy] = this.centerOffset(e);
-          this.zoomFlat(Math.exp(-e.deltaY * 0.002), cx, cy);
-          return;
-        }
-        this.fov = this.camera.fov + e.deltaY * 0.05;
-      },
-      { passive: false },
-    );
+    el.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+  }
+
+  private onWheel(e: WheelEvent): void {
+    e.preventDefault();
+    if (this.isFlat) {
+      const [cx, cy] = this.centerOffset(e);
+      this.zoomFlat(Math.exp(-e.deltaY * 0.002), cx, cy);
+      return;
+    }
+    this.fov = this.camera.fov + e.deltaY * 0.05;
   }
 
   private startPinch(): void {

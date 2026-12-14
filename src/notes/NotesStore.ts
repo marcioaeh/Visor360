@@ -14,6 +14,7 @@ function setCoords(n: Note, c?: NoteCoords): void {
 }
 import type { Note, NoteShots, ViewDirection } from './types';
 import { isCategory, NO_CATEGORY } from './categories';
+import { validShapes, type Shape } from '../draw/shapes';
 
 const PREFIX = 'visor360.notes:';
 
@@ -39,6 +40,7 @@ function validShots(f: unknown): NoteShots | undefined {
 export interface NoteExtras {
   categoria?: string;
   fotos?: NoteShots;
+  dibujos?: Shape[];
 }
 
 function newId(): string {
@@ -106,12 +108,14 @@ export class NotesStore {
     if (isCategory(extras.categoria)) note.categoria = extras.categoria;
     const shots = validShots(extras.fotos);
     if (shots) note.fotos = shots;
+    const shapes = validShapes(extras.dibujos);
+    if (shapes) note.dibujos = shapes;
     this.notes.push(note);
     this.commit();
     return note;
   }
 
-  update(id: string, patch: Partial<Pick<Note, 'text' | 'time' | 'view' | 'color' | 'coords' | 'categoria' | 'fotos'>>): void {
+  update(id: string, patch: Partial<Pick<Note, 'text' | 'time' | 'view' | 'color' | 'coords' | 'categoria' | 'fotos' | 'dibujos'>>): void {
     const n = this.notes.find((x) => x.id === id);
     if (!n) return;
     if (patch.text !== undefined) n.text = patch.text.trim();
@@ -127,6 +131,11 @@ export class NotesStore {
       const shots = validShots(patch.fotos);
       if (shots) n.fotos = shots;
       else delete n.fotos;
+    }
+    if (patch.dibujos !== undefined) {
+      const shapes = validShapes(patch.dibujos);
+      if (shapes) n.dibujos = shapes;
+      else delete n.dibujos;
     }
     n.updatedAt = new Date().toISOString();
     this.commit();
@@ -175,6 +184,7 @@ export class NotesStore {
         ...(validCoords(r.coords) ? { coords: { lat: r.coords.lat, lon: r.coords.lon }, utm: toUtm(r.coords.lat, r.coords.lon) } : {}),
         ...(isCategory(r.categoria) ? { categoria: r.categoria } : {}),
         ...(validShots(r.fotos) ? { fotos: validShots(r.fotos) } : {}),
+        ...(validShapes(r.dibujos) ? { dibujos: validShapes(r.dibujos) } : {}),
         createdAt: typeof r.createdAt === 'string' ? r.createdAt : now,
         updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : now,
       });

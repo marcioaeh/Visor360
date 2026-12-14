@@ -1,8 +1,8 @@
 # Guía de uso del Visor 360
 
-Versión de la aplicación: **v1.0.21**
+Versión de la aplicación: **v1.0.22**
 
-El Visor 360 reproduce un video 360° de un recorrido (por ejemplo, una inspección de carretera) junto con la ruta GPS en un mapa satelital, y permite dejar notas ancladas a cada momento del video. Las notas guardan el tiempo, la dirección en la que se miraba, el tipo de problema, las coordenadas, el kilometraje (PK) y capturas de pantalla, y se pueden exportar a Word, Excel, PDF, CSV y Google Earth.
+El Visor 360 reproduce un video 360° de un recorrido (por ejemplo, una inspección de carretera) junto con la ruta GPS en un mapa satelital, y permite dejar notas ancladas a cada momento del video. Las notas guardan el tiempo, la dirección en la que se miraba, el tipo de problema, las coordenadas, el kilometraje (PK) y capturas de pantalla (con dibujos encima si se quiere), y se pueden exportar a Word, Excel, PDF, CSV y Google Earth.
 
 Toda la aplicación es un solo archivo, `visor360.html`. No se instala nada y los videos no se suben a ningún sitio: se reproducen desde tu equipo.
 
@@ -183,7 +183,8 @@ Cada nota guarda:
 - el **tipo** y el **color**;
 - las **coordenadas** en grados decimales (WGS84) y en **UTM** (zona automática, por ejemplo 16N en Honduras), si hay un `.gpx` cargado;
 - el **PK**, si hay un eje cargado;
-- las **capturas** del 360 y del mapa.
+- las **capturas** del 360 y del mapa;
+- los **dibujos** sobre el video, si los hay (ver [5.7](#57-dibujar-sobre-el-video)).
 
 ### 5.2 Tipos y colores
 
@@ -196,6 +197,8 @@ Cada nota guarda:
 | Talud / deslizamiento | violeta |
 | Puente / estructura | rosa |
 | Vegetación / limpieza | verde |
+| Afectación | marrón |
+| Punto de interés | cian |
 | Otro | blanco |
 
 El tipo fija el color de la marca en la barra, en la lista, en el mapa y en los informes. Puedes cambiar el color a mano con las muestras de color. Las notas nuevas usan el último tipo y color elegidos.
@@ -246,6 +249,40 @@ La franja bajo las pestañas indica dónde se guardan las notas:
 - **Abrir…** carga otro `.json` de notas para este recorrido.
 - Si intentas cerrar la pestaña con cambios sin guardar, el navegador avisa.
 - Como copia de seguridad, las notas también se guardan en el navegador, asociadas a los nombres de los videos.
+
+### 5.7 Dibujar sobre el video
+
+Puedes marcar sobre el video lo que quieres señalar: flechas, círculos, rectángulos, trazos a mano y textos. El dibujo se guarda **en la nota** (dentro del `.json`), queda **en la captura** del 360 (y por tanto en los informes Word, Excel y PDF) y **se ve al reproducir** el video cuando pasa por la nota.
+
+1. Ve al momento y orienta la vista.
+2. Pulsa **✏️ Dibujar** (arriba a la derecha del video principal) o la tecla **D**. El video se pausa, se abre una nota nueva y aparece la barra de dibujo.
+3. Elige la herramienta, el color y el grosor, y dibuja arrastrando sobre el video. Para un texto, elige **T**, haz clic donde va y escribe (*Enter* para terminar).
+4. Pulsa **✓ Listo**. La captura de la nota se vuelve a tomar con el dibujo encima.
+5. Escribe el texto de la nota y guárdala como siempre.
+
+![Barra de dibujo con flecha, círculo, rectángulo, trazo libre y texto](img/16-dibujo.jpg)
+
+| Botón | Para qué sirve |
+| --- | --- |
+| ✋ | Mover la vista sin dibujar (girar el 360 o desplazar un video normal). La rueda hace zoom con cualquier herramienta. |
+| ➚ | Flecha (la punta queda donde sueltas). |
+| ▭ / ◯ | Rectángulo / círculo o elipse. |
+| ✎ | Trazo libre. |
+| T | Texto. |
+| Colores | Rojo, amarillo, verde, cian, blanco y negro. |
+| Tres rayas | Grosor fino, medio o grueso (también cambia el tamaño del texto). |
+| ↶ | Deshacer el último trazo (también *Ctrl + Z*). |
+| 🗑 | Borrar todo el dibujo. |
+| *Ver ±3 s* | Cuántos segundos antes y después de la nota se ve su dibujo al reproducir. |
+| *Cancelar* / *✓ Listo* | Descartar los cambios (*Esc*) / terminar. |
+
+**Al reproducir**, el dibujo de cada nota aparece unos segundos antes y desaparece unos segundos después de su momento, con un fundido. Está **anclado al video**: en un video 360 sigue al punto de la esfera donde se dibujó aunque gires la vista; en un video normal sigue al zoom y al desplazamiento. El botón **👁** junto a *✏️ Dibujar* muestra u oculta los dibujos de todas las notas. Solo se ven los de las notas que pasan el filtro por tipo.
+
+![Al reproducir, el dibujo sigue al mismo punto del video aunque se gire la vista](img/17-dibujo-reproduccion.jpg)
+
+**Cambiar el dibujo de una nota**: pulsa **✎ Editar** en la nota y luego **✏️ Dibujo (n)**. El video salta al momento de la nota, se abre la barra con el dibujo guardado y, al pulsar *✓ Listo*, la captura se rehace con el dibujo nuevo. Pulsa *Guardar* para conservar los cambios. En la lista, **✏️ n** indica cuántos dibujos tiene la nota.
+
+Lo que se ve es lo que se captura: si en ese momento también se ven dibujos de otras notas cercanas, quedan en la captura. Para evitarlo, ocúltalos con 👁 antes de dibujar.
 
 ---
 
@@ -359,9 +396,11 @@ Al elegir PDF, Word o Excel se abre un cuadro:
 | **0** | Velocidad normal (1×) |
 | **B** | Bucle A-B: marcar A, marcar B, quitar |
 | **N** | Nueva nota en el momento actual |
+| **D** | Dibujar sobre el video (nota nueva con dibujo) |
+| **Ctrl + Z** (dibujando) | Deshacer el último trazo |
 | **Enter** (en el editor de nota) | Guardar la nota |
 | **Mayús + Enter** | Salto de línea en la nota |
-| **Esc** | Cancelar la nota, cerrar una captura ampliada, terminar de medir o cerrar *Abrir recorrido* |
+| **Esc** | Cancelar la nota o el dibujo, cerrar una captura ampliada, terminar de medir o cerrar *Abrir recorrido* |
 | Arrastrar en el 360 | Mirar alrededor (en un video normal ampliado: mover la imagen) |
 | Rueda o pellizco en el 360 | Acercar / alejar |
 | Clic en la etiqueta *360°* / *▭ Normal* del video principal | Cambiar entre video 360° y video normal |
