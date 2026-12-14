@@ -5,6 +5,9 @@ import {
   clampOffset,
   describeMediaError,
   formatOffset,
+  isVideoFile,
+  resolutionWarning,
+  VIDEO_ACCEPT,
   parseOffset,
   readShareParams,
 } from './sources';
@@ -66,6 +69,27 @@ describe('describeMediaError', () => {
   it('menciona CORS para URLs del 360', () => {
     expect(describeMediaError(4, true, true)).toMatch(/CORS/);
     expect(describeMediaError(4, false, false)).toMatch(/MP4/);
+  });
+});
+
+describe('formatos y resolución', () => {
+  it('acepta videos por MIME o por extensión', () => {
+    expect(isVideoFile({ name: 'a.mkv', type: '' })).toBe(true);
+    expect(isVideoFile({ name: 'B.MOV', type: 'application/octet-stream' })).toBe(true);
+    expect(isVideoFile({ name: 'x.bin', type: 'video/x-foo' })).toBe(true);
+    expect(isVideoFile({ name: 'notas.json', type: 'application/json' })).toBe(false);
+    expect(VIDEO_ACCEPT).toContain('.mkv');
+    expect(VIDEO_ACCEPT).toContain('.avi');
+  });
+  it('sugiere convertir formatos que el navegador no abre', () => {
+    expect(describeMediaError(4, false, false, 'ruta.avi')).toMatch(/AVI.*MP4/);
+    expect(describeMediaError(3, false, false, 'ruta.mp4')).toMatch(/HandBrake/);
+  });
+  it('avisa del 8K solo si supera la GPU o 4K', () => {
+    expect(resolutionWarning(3840, 1920, 16384, true)).toBe('');
+    expect(resolutionWarning(7680, 3840, 16384, true)).toMatch(/4K/);
+    expect(resolutionWarning(7680, 3840, 4096, true)).toMatch(/4096/);
+    expect(resolutionWarning(7680, 4320, 4096, false)).toMatch(/4K/);
   });
 });
 

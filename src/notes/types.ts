@@ -41,8 +41,8 @@ export interface NotesHost {
   media: HTMLMediaElement;
   /** Salto sincronizado (p. ej. SyncController.seek). Si falta, se usa media.currentTime = t. */
   seek?: (t: number) => void;
-  /** Dirección de vista actual del 360. */
-  getView?: () => ViewDirection;
+  /** Dirección de vista actual del 360 (undefined si el video principal es plano). */
+  getView?: () => ViewDirection | undefined;
   /** Orienta el 360 hacia una dirección guardada. */
   setView?: (v: ViewDirection) => void;
   /** Capa sobre la barra de progreso de los controles, para poner marcadores encima. */

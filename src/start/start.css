@@ -30,7 +30,7 @@
 .start-close:hover { background: rgb(255 255 255 / 0.08); color: var(--text, #e6edf3); }
 .start-row {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
   gap: 12px;
   padding: 12px;
@@ -82,3 +82,4 @@
   .start-row { grid-template-columns: auto 1fr; }
   .start-row .start-btn { grid-column: 1 / -1; }
 }
+.start-remove[hidden] { display: none; }

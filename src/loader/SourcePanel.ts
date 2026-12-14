@@ -2,7 +2,11 @@ import './source-panel.css';
 import {
   checkVideoUrl,
   clampOffset,
+  conversionHint,
   describeMediaError,
+  isVideoFile,
+  resolutionWarning,
+  VIDEO_ACCEPT,
   formatOffset,
   parseOffset,
   readShareParams,
@@ -26,6 +30,10 @@ export interface SourcePanelOptions {
   sync?: OffsetTarget;
   /** Leer ?v360=…&video=…&offset=… al arrancar. Por defecto true. */
   readUrlParams?: boolean;
+  /** Al pulsar «Quitar video» del convencional (la app oculta su panel). */
+  onRemoveFlat?: () => void;
+  /** Tamaño máximo de textura de la GPU, para avisar si el video principal no cabe. */
+  maxTextureSize?: number;
 }
 
 type SlotKind = '360' | 'flat';
@@ -50,7 +58,7 @@ function globalSync(): OffsetTarget | undefined {
 }
 
 const LABELS: Record<SlotKind, string> = {
-  '360': 'Video 360°',
+  '360': 'Video principal (360° o normal)',
   flat: 'Video convencional',
 };
 
@@ -183,7 +191,7 @@ export class SourcePanel {
   /** Carga un archivo local en uno de los dos videos. */
   loadFile(kind: SlotKind, file: File): void {
     const slot = this.slots[kind];
-    if (file.type && !file.type.startsWith('video/')) {
+    if (!isVideoFile(file)) {
       this.setStatus(slot, `“${file.name}” no es un archivo de video.`, 'error');
       return;
     }
@@ -246,7 +254,7 @@ export class SourcePanel {
 
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
-    fileInput.accept = 'video/*';
+    fileInput.accept = VIDEO_ACCEPT;
     fileInput.hidden = true;
     const pick = button('Abrir archivo…', () => fileInput.click());
 
@@ -266,6 +274,19 @@ export class SourcePanel {
     status.textContent = 'Suelta un archivo aquí, ábrelo o pega una URL.';
 
     root.append(title, pick, fileInput, form, status);
+    if (kind === 'flat') {
+      const removeBtn = button('Quitar video', () => {
+        this.clear('flat');
+        this.opts.onRemoveFlat?.();
+      });
+      removeBtn.classList.add('vs-remove');
+      removeBtn.title = 'Quitar el video convencional: la columna derecha queda para las notas y el mapa';
+      pick.after(removeBtn);
+      const sync = () => (removeBtn.disabled = !video.getAttribute('src'));
+      video.addEventListener('loadstart', sync);
+      video.addEventListener('emptied', sync);
+      sync();
+    }
 
     const slot: Slot = { kind, video, objectUrl: null, remoteUrl: null, status, urlInput, fileInput, root };
 
@@ -300,17 +321,19 @@ export class SourcePanel {
       if (!slot.objectUrl && !slot.remoteUrl) return;
       const name = slot.remoteUrl ? shortName(slot.remoteUrl) : slot.status.dataset.name ?? '';
       const dims = video.videoWidth ? ` · ${video.videoWidth}×${video.videoHeight}` : '';
-      let note = '';
-      if (kind === '360' && video.videoWidth && Math.abs(video.videoWidth / video.videoHeight - 2) > 0.1) {
-        note = ' · Aviso: un video 360 equirectangular suele ser 2:1.';
+      if (!video.videoWidth) {
+        // Se abre (y quizá suena) pero no hay imagen: el códec de video no es compatible.
+        this.setStatus(slot, `${name}: el navegador no puede decodificar la imagen de este video. ${conversionHint(name)}`, 'error');
+        return;
       }
-      this.setStatus(slot, `${name} · ${formatDuration(video.duration)}${dims}${note}`, note ? 'warn' : 'ok');
+      const warn = resolutionWarning(video.videoWidth, video.videoHeight, kind === '360' ? this.opts.maxTextureSize : undefined, kind === '360');
+      this.setStatus(slot, `${name} · ${formatDuration(video.duration)}${dims}${warn ? ` · ${warn}` : ''}`, warn ? 'warn' : 'ok');
     });
     video.addEventListener('error', () => {
       if (!slot.objectUrl && !slot.remoteUrl) return;
       this.setStatus(
         slot,
-        slot.warning ?? describeMediaError(video.error?.code, !!slot.remoteUrl, kind === '360'),
+        slot.warning ?? describeMediaError(video.error?.code, !!slot.remoteUrl, kind === '360', slot.status.dataset.name),
         'error',
       );
     });

@@ -1,6 +1,6 @@
 import './style.css';
 import { createStage, HAS_SAMPLES } from './stage';
-import { Viewer360 } from './viewer360/Viewer360';
+import { Viewer360, type ViewMode } from './viewer360/Viewer360';
 import { setupSync } from './sync';
 import { SourcePanel } from './loader/SourcePanel';
 import { attachNotes } from './notes/attach';
@@ -9,7 +9,30 @@ import { Splitters } from './layout/Splitters';
 import { MapPanel } from './map/MapPanel';
 
 const stage = createStage(document.querySelector<HTMLElement>('#app')!);
-const viewer = new Viewer360(stage.pane360, stage.video360);
+// El video principal puede ser 360 (equirectangular) o normal (plano): se detecta por su
+// proporción (2:1 = 360) y el botón de la esquina lo cambia a mano.
+const modeBtn = stage.pane360.querySelector<HTMLButtonElement>('.view-mode-btn')!;
+const modeHint = stage.pane360.querySelector<HTMLElement>('.pane-hint')!;
+const showMode = (mode: ViewMode, manual: boolean) => {
+  const flat = mode === 'flat';
+  modeBtn.textContent = flat ? '▭ Normal' : '360°';
+  modeBtn.title = `${flat ? 'Video normal (plano)' : 'Video 360°'}${manual ? ', elegido a mano' : ', detectado por su proporción'}. Clic para cambiar a ${flat ? '360°' : 'normal'}.`;
+  modeBtn.setAttribute('aria-label', `Modo del video: ${flat ? 'normal' : '360°'}. Cambiar`);
+  stage.pane360.setAttribute('aria-label', flat ? 'Video principal (normal)' : 'Video principal (360°)');
+  modeHint.textContent = flat
+    ? 'Rueda o pellizco para zoom · arrastra para mover · doble clic para verlo entero'
+    : 'Arrastra para mirar · rueda o pellizco para zoom';
+};
+const viewer = new Viewer360(stage.pane360, stage.video360, {
+  onModeChange: (mode, manual) => {
+    showMode(mode, manual);
+    if (manual) notes.file.touch();
+  },
+});
+showMode(viewer.mode, false);
+modeBtn.addEventListener('click', () => {
+  viewer.setMode(viewer.isFlat ? '360' : 'flat');
+});
 
 // Bordes arrastrables entre los paneles (tamaños guardados en el navegador).
 const splitters = new Splitters(stage.pane360.parentElement!, stage.notesSlot, stage.paneFlat);
@@ -26,6 +49,8 @@ const sources = new SourcePanel({
   video360: stage.video360,
   videoFlat: stage.videoFlat,
   sync,
+  onRemoveFlat: () => setFlat(false),
+  maxTextureSize: viewer.renderer.capabilities.maxTextureSize,
 });
 
 // Notas del recorrido, ancladas al tiempo del video 360 y a la dirección de vista.
@@ -47,7 +72,7 @@ const notes = attachNotes({
   reportFiles: () => {
     const out: string[] = [];
     const v = stage.video360.dataset.name || decodeURIComponent((stage.video360.currentSrc || '').split('/').pop() ?? '');
-    if (v) out.push(`Video 360: ${v}`);
+    if (v) out.push(`${viewer.isFlat ? 'Video' : 'Video 360'}: ${v}`);
     if (mapRef?.loaded) out.push(`Ruta GPX: ${mapRef.fileName}`);
     if (mapRef?.axisFileName) out.push(`Eje de kilometraje: ${mapRef.axisFileName}`);
     return out;
@@ -89,6 +114,8 @@ function fillCoords(all = false) {
 notes.file.setExtras({
   get: () => ({
     desfase: sources.getOffset(),
+    // Solo si se eligió a mano: si no, al abrir se vuelve a detectar por la proporción del video.
+    ...(viewer.manualMode ? { modoVideo: viewer.isFlat ? 'plano' : '360' } : {}),
     ...(map.loaded ? { gpx: { archivo: map.fileName, desfase: map.getGpxOffset() } } : {}),
     ...(map.hasAxis ? { eje: map.getAxisState() } : {}),
   }),
@@ -96,6 +123,12 @@ notes.file.setExtras({
     if (typeof data.desfase === 'number' && Number.isFinite(data.desfase)) sources.setOffset(data.desfase);
     const gpx = data.gpx as { desfase?: unknown } | undefined;
     if (gpx && typeof gpx.desfase === 'number' && Number.isFinite(gpx.desfase)) map.setGpxOffset(gpx.desfase, false);
+    if (data.modoVideo === 'plano' || data.modoVideo === '360') {
+      const mode: ViewMode = data.modoVideo === 'plano' ? 'flat' : '360';
+      // Si el video aún no ha cargado, se aplica después de su detección automática.
+      if (stage.video360.readyState >= 1) viewer.setMode(mode);
+      else stage.video360.addEventListener('loadedmetadata', () => viewer.setMode(mode), { once: true });
+    }
     if (data.eje && typeof data.eje === 'object') map.applyAxisState(data.eje as Record<string, never>);
     fillCoords();
   },
@@ -116,6 +149,14 @@ const setFlat = (present: boolean) => {
   setFlatVideo(present);
   splitters.setFlat(present);
 };
+// Botón sobre el propio video convencional para quitarlo si no hace falta.
+const removeFlat = document.createElement('button');
+removeFlat.type = 'button';
+removeFlat.className = 'pane-remove';
+removeFlat.textContent = '✕ Quitar';
+removeFlat.title = 'Quitar el video convencional (se puede volver a cargar desde «Cargar videos»)';
+removeFlat.addEventListener('click', () => setFlat(false));
+stage.paneFlat.appendChild(removeFlat);
 // Si se carga un convencional desde «Cargar videos», vuelve su panel.
 stage.videoFlat.addEventListener('loadedmetadata', () => setFlat(true));
 

@@ -216,3 +216,40 @@ body.is-resizing-y, body.is-resizing-y * { cursor: row-resize !important; user-s
   pointer-events: none;
 }
 .pk-badge[hidden] { display: none; }
+
+/* Botón del modo del video principal (360° / normal), sobre la etiqueta del panel. */
+.view-mode-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  color: inherit;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  font: inherit;
+  font-size: 0.75rem;
+}
+.view-mode-btn:hover,
+.view-mode-btn:focus-visible {
+  background: rgb(0 0 0 / 0.85);
+  border-color: rgb(255 255 255 / 0.6);
+}
+
+/* «✕ Quitar» sobre el video convencional: solo se ve al pasar el ratón (o con el teclado). */
+.pane-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.75rem;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.6);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.pane-flat:hover .pane-remove,
+.pane-remove:focus-visible { opacity: 1; }
+.pane-remove:hover { background: #8b1d1d; border-color: #e06c6c; }
+@media (hover: none) { .pane-remove { opacity: 1; } }
