@@ -1,5 +1,6 @@
 import './start.css';
 import type { FileHandle } from '../notes/NotesFile';
+import { VIDEO_ACCEPT } from '../loader/sources';
 
 /** Lo que la pantalla inicial necesita del resto de la app. */
 export interface StartScreenDeps {
@@ -35,7 +36,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: s
   return el;
 }
 
-function pickVideo(accept = 'video/*,.mp4,.webm,.mov,.m4v,.mkv'): Promise<File | null> {
+function pickVideo(accept = VIDEO_ACCEPT): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -88,6 +89,9 @@ export class StartScreen {
       flat: this.row('2', 'Video convencional · opcional', 'Elegir video…', async () => {
         const f = await pickVideo();
         if (f) this.flat = f;
+        this.refresh();
+      }, () => {
+        this.flat = null;
         this.refresh();
       }),
       notes: this.row('3', 'Notas (.json) · opcional', 'Abrir notas existentes…', async () => {
@@ -144,7 +148,7 @@ export class StartScreen {
     return !this.el.hidden;
   }
 
-  private row(num: string, label: string, button: string, onPick: () => Promise<void>): HTMLElement {
+  private row(num: string, label: string, button: string, onPick: () => Promise<void>, onRemove?: () => void): HTMLElement {
     const r = h('div', 'start-row');
     const n = h('span', 'start-num', num);
     const text = h('div', 'start-row__text');
@@ -153,6 +157,14 @@ export class StartScreen {
     b.type = 'button';
     b.addEventListener('click', () => void onPick());
     r.append(n, text, b);
+    if (onRemove) {
+      // «Quitar»: solo visible con un archivo elegido (ver refresh).
+      const x = h('button', 'start-btn start-remove', 'Quitar');
+      x.type = 'button';
+      x.title = 'No usar este archivo';
+      x.addEventListener('click', onRemove);
+      r.appendChild(x);
+    }
     return r;
   }
 
@@ -161,6 +173,8 @@ export class StartScreen {
       const f = row.querySelector<HTMLElement>('.start-row__file')!;
       f.textContent = text;
       row.classList.toggle('is-done', ok);
+      const x = row.querySelector<HTMLElement>('.start-remove');
+      if (x) x.hidden = !ok;
     };
     setFile(this.rows.v360, this.v360 ? this.v360.name : 'Sin elegir', !!this.v360);
     setFile(this.rows.flat, this.flat ? this.flat.name : 'Ninguno: solo el 360', !!this.flat);

@@ -49,6 +49,17 @@ Haz doble clic en `visor360.html`. Se abre en el navegador predeterminado; si no
 | Ruta GPS (`.gpx`) | No | Activa el mapa satelital, las coordenadas de cada nota y el kilometraje. |
 | Eje (`.kml` o `.kmz`) | No | Línea del eje de la vía para calcular el PK. Se dibuja todo su contenido. |
 
+**Formatos y resolución de los videos.** Se pueden elegir `.mp4`, `.m4v`, `.mov`, `.webm`, `.mkv`, `.ogv`, `.ts`/`.mts`/`.m2ts`, `.3gp`, `.avi`, `.wmv`, `.flv`, `.mpg` y otros, hasta **8K** (7680×3840 en 360° o 7680×4320 en normal). Que se vea depende del códec y del navegador:
+
+| Códec | Hasta | Notas |
+| --- | --- | --- |
+| H.264 (AVC) | 4K | El más compatible. |
+| H.265 (HEVC) | 8K | Chrome y Edge en Windows/Mac recientes con aceleración por hardware. |
+| VP9 / AV1 (en `.webm` o `.mkv`) | 8K | Chrome, Edge y Firefox. |
+| AVI, WMV, FLV, MPEG-2, MXF | — | Los navegadores casi nunca los reproducen: conviértelos a MP4. |
+
+Si el navegador no puede abrir un archivo, *Cargar videos* lo dice y propone convertirlo (por ejemplo con HandBrake o el programa de la cámara; los `.insv` de Insta360 se exportan antes a MP4 con Insta360 Studio). Con videos de más de 4K se avisa de que conviene la aceleración por hardware, y si la tarjeta gráfica no admite el tamaño del video 360 (la mayoría admite 8K o más) también se indica.
+
 ---
 
 ## 2. Abrir un recorrido
@@ -101,6 +112,8 @@ Si eliges también un video convencional, la columna derecha pasa a tres filas: 
 
 ![Distribución con video convencional: notas, video plano y mapa en la columna derecha](img/03-distribucion-con-convencional.jpg)
 
+**Quitar el video convencional.** Si no lo necesitas, pasa el ratón sobre él y pulsa **✕ Quitar** (arriba a la derecha del video), o pulsa *Quitar video* en *Cargar videos*. La columna derecha vuelve a quedar para las notas y el mapa, y el video principal pasa a marcar el tiempo y llevar el sonido. Las notas no se pierden. En *Abrir recorrido*, el botón **Quitar** de la fila 2 descarta el convencional elegido antes de empezar.
+
 ### 3.3 Cambiar el tamaño de los paneles
 
 Los bordes entre paneles se **arrastran**: el vertical cambia el ancho del 360 frente a la columna derecha y los horizontales el alto de notas, video y mapa. Los tamaños se recuerdan en el navegador.
@@ -129,7 +142,8 @@ Pulsa **Cargar videos** en la cabecera.
 
 ![Panel Cargar videos con el desfase inicial](img/14-cargar-videos.jpg)
 
-- **Abrir archivo…** o arrastra el archivo sobre la casilla del 360 o del convencional.
+- **Abrir archivo…** o arrastra el archivo sobre la casilla del video principal o del convencional.
+- **Quitar video** (casilla del convencional): lo quita y oculta su panel.
 - **URL**: pega el enlace directo a un `.mp4` o `.webm` y pulsa *Cargar URL*. Los enlaces de YouTube, Vimeo o Google Drive no sirven (son páginas, no archivos). Para el 360, el servidor debe permitir CORS.
 - **Desfase inicial** (segundos; admite `1:02.5`): `convencional = 360 + desfase`. Es positivo si el convencional empezó a grabar antes que el 360.
   - Ajusta con el deslizador, escribiendo el valor o con los botones **−1 s, −0.1 s, −1 fotograma, +1 fotograma, +0.1 s, +1 s**.
@@ -365,7 +379,7 @@ Todo funciona menos el guardado automático. Al terminar (o de vez en cuando), p
 Haz clic en la etiqueta de la esquina del video principal para cambiar entre *360°* y *▭ Normal* (ver 3.1).
 
 **El video 360 no se ve o se ve negro.**
-El navegador debe poder reproducir el formato (MP4 H.264 es el más seguro; algunos H.265/HEVC no se reproducen en todos los equipos). Si cargas por URL, el servidor debe permitir CORS y el enlace debe ser directo al archivo.
+El navegador debe poder reproducir el formato (MP4 H.264 es el más seguro hasta 4K; para 8K usa H.265/HEVC, VP9 o AV1 y activa la aceleración por hardware del navegador). Mira el mensaje de la casilla en *Cargar videos* (ver 1.4). Si cargas por URL, el servidor debe permitir CORS y el enlace debe ser directo al archivo.
 
 **El punto del mapa va adelantado o atrasado respecto al video.**
 Ajusta el *Desfase* del mapa o usa *Fijar aquí* (ver 6.1). Las coordenadas y el PK de las notas se recalculan solos.

@@ -30,7 +30,7 @@ npm test
 ```
 
 En el visor 360 se mira alrededor arrastrando con el ratón o el dedo; la rueda o el pellizco hacen zoom.
-El panel principal también reproduce videos normales (planos): se detectan solos por su proporción (2:1 = 360) y la etiqueta *360°* / *▭ Normal* de la esquina cambia de modo a mano.
+El panel principal también reproduce videos normales (planos): se detectan solos por su proporción (2:1 = 360) y la etiqueta *360°* / *▭ Normal* de la esquina cambia de modo a mano. Admite `.mp4`, `.mov`, `.webm`, `.mkv` y más, hasta 8K (según el códec y el navegador). El video convencional se quita con *✕ Quitar* o *Quitar video*.
 
 ## Estructura
 

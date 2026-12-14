@@ -49,6 +49,8 @@ const sources = new SourcePanel({
   video360: stage.video360,
   videoFlat: stage.videoFlat,
   sync,
+  onRemoveFlat: () => setFlat(false),
+  maxTextureSize: viewer.renderer.capabilities.maxTextureSize,
 });
 
 // Notas del recorrido, ancladas al tiempo del video 360 y a la dirección de vista.
@@ -147,6 +149,14 @@ const setFlat = (present: boolean) => {
   setFlatVideo(present);
   splitters.setFlat(present);
 };
+// Botón sobre el propio video convencional para quitarlo si no hace falta.
+const removeFlat = document.createElement('button');
+removeFlat.type = 'button';
+removeFlat.className = 'pane-remove';
+removeFlat.textContent = '✕ Quitar';
+removeFlat.title = 'Quitar el video convencional (se puede volver a cargar desde «Cargar videos»)';
+removeFlat.addEventListener('click', () => setFlat(false));
+stage.paneFlat.appendChild(removeFlat);
 // Si se carga un convencional desde «Cargar videos», vuelve su panel.
 stage.videoFlat.addEventListener('loadedmetadata', () => setFlat(true));
 
