@@ -16,6 +16,8 @@ export const CATEGORIES: readonly Category[] = [
   { id: 'talud', name: 'Talud / deslizamiento', color: '#bc8cff' },
   { id: 'estructura', name: 'Puente / estructura', color: '#db61a2' },
   { id: 'vegetacion', name: 'Vegetación / limpieza', color: '#3fb950' },
+  { id: 'afectacion', name: 'Afectación', color: '#c08552' },
+  { id: 'interes', name: 'Punto de interés', color: '#39c5cf' },
   { id: 'otro', name: 'Otro', color: '#e6edf3' },
 ];
 

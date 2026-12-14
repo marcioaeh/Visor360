@@ -7,6 +7,8 @@ export const NOTE_COLORS: readonly { value: string; name: string }[] = [
   { value: '#bc8cff', name: 'Morado' },
   { value: '#58a6ff', name: 'Azul' },
   { value: '#3fb950', name: 'Verde' },
+  { value: '#c08552', name: 'Marrón' },
+  { value: '#39c5cf', name: 'Cian' },
   { value: '#e6edf3', name: 'Blanco' },
 ];
 export const DEFAULT_NOTE_COLOR = NOTE_COLORS[0].value;
